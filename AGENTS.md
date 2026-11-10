@@ -7,7 +7,7 @@
 
 ## Divisão por área
 
-- **Front:** implemente a interface usando Vue 3. Antes de criar ou alterar telas, componentes ou estilos, leia e siga `docs/front/DESIGN.md`. Registre specs e tarefas em `docs/front/`.
+- **Front:** implemente a interface usando Vue 3. Antes de planejar, criar, alterar ou revisar código, testes, dependências ou configuração do front, leia e siga `docs/front/CODING.md`. Para telas, componentes e estilos, leia e siga também `docs/front/DESIGN.md`. Registre specs e tarefas em `docs/front/`.
 - **Backend:** implemente serviços e regras de negócio usando Python. Registre specs e tarefas em `docs/backend/`.
 - **MLOps:** mantenha em `mlops/` todo código relacionado à criação, ajuste, fine-tuning e transferência de aprendizado de modelos. Registre specs e tarefas em `docs/mlops/`.
 
