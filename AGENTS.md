@@ -20,9 +20,9 @@
 
 ## Orientações do projeto
 
-- Siga Conventional Commits nas mensagens de commit, no formato `<tipo>(<escopo opcional>): <descrição>`; use tipos como `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` e `revert` conforme a mudança.
-- Nomeie branches com `<tipo>/<descricao-curta-em-kebab-case>`, usando o mesmo vocabulário de tipos, por exemplo `feat/correcao-prova` ou `docs/design-guidelines`.
-- Faça cada alteração em uma branch própria; não desenvolva diretamente em `master`.
+- Siga Conventional Commits nas mensagens de commit, no formato `<tipo>(<escopo opcional>): <descrição>`; use tipos como `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` e `revert` conforme a mudança, commits sempre em ingles.
+- Nomeie branches com `<tipo>/<descricao-curta-em-kebab-case>`, sempre em ingles usando o mesmo vocabulário de tipos ex: `docs/design-guidelines`.
+- Faça cada alteração em uma branch própria; não desenvolva diretamente em `main`.
 - Antes de alterar arquivos, examine a estrutura, a documentação e as configurações existentes; siga os padrões já adotados no projeto.
 - Mantenha as alterações focadas no pedido e preserve comportamentos não relacionados.
 - Prefira soluções simples e consistentes com as dependências e ferramentas já presentes. Adicione dependências somente quando necessário.
