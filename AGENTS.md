@@ -2,7 +2,7 @@
 
 ## Contexto do projeto
 
-- O projeto é uma aplicação de visao computacional para correção de provas de múltipla escolha.
+- O projeto é uma aplicação de visão computacional para correção de provas de múltipla escolha.
 - Mantenha cada tipo de código na área correspondente: interface no front, serviços e regras de negócio no backend, e código de IA e modelos em MLOps.
 
 ## Divisão por área
@@ -11,7 +11,59 @@
 - **Backend:** implemente serviços e regras de negócio usando Python. Registre specs e tarefas em `docs/backend/`.
 - **MLOps:** mantenha em `mlops/` todo código relacionado à criação, ajuste, fine-tuning e transferência de aprendizado de modelos. Registre specs e tarefas em `docs/mlops/`.
 
-## Compatibilidade de MLOps
+## Boas práticas gerais de codificação
+
+- **KISS e YAGNI:** implemente a solução mais simples que atende aos requisitos atuais. Introduza abstrações, extensões e infraestrutura quando houver uma necessidade concreta documentada.
+- **Coesão e baixo acoplamento:** mantenha funções e módulos com responsabilidades claras. Separe regras de domínio de interface, persistência, rede e frameworks; explicite dependências nas fronteiras.
+- **SOLID:** aplique os princípios proporcionalmente à necessidade, inclusive em funções e módulos, sem exigir classes ou hierarquias. Mantenha uma responsabilidade por unidade (SRP), use pontos de extensão quando houver variação real (OCP), preserve os contratos ao substituir implementações (LSP), exponha interfaces pequenas para cada consumidor (ISP) e faça regras de negócio dependerem de contratos em vez de detalhes de infraestrutura (DIP).
+- **DRY:** mantenha regras de negócio e contratos em uma fonte de verdade. Extraia duplicação quando representar o mesmo conceito; preserve código separado quando apenas parecer semelhante.
+- **Legibilidade:** use nomes que expressem intenção, funções coesas, tipos nos contratos e constantes para valores com significado de domínio. Comente decisões, restrições e motivos que o código não esclarece.
+- **Contratos e validação:** valide entradas nas fronteiras, explicite formatos e invariantes e trate estados inválidos. Preserve compatibilidade entre front, backend e inferência; documente mudanças de contrato nas specs das áreas envolvidas.
+- **Erros e recursos:** trate falhas esperadas com mensagens úteis e preserve contexto para diagnóstico. Use gerenciamento de recursos e libere arquivos, conexões e tarefas; configure limites e timeouts para operações externas.
+- **Segurança e privacidade:** mantenha segredos fora do código e use configuração por ambiente. Minimize dados pessoais em arquivos, fixtures e logs; use dados sintéticos ou anonimizados nos testes. Valide arquivos enviados por conteúdo, formato e tamanho e controle o acesso a provas, gabaritos e resultados.
+- **Desempenho:** meça antes de otimizar e registre as condições da comparação. Considere tempo, memória e custo de processamento nas decisões, especialmente para imagens e execução em CPU.
+
+## TDD e estratégia de testes
+
+- Para regras de negócio, transformações de dados e comportamentos automatizáveis novos ou alterados, use TDD: escreva um teste de comportamento, execute e confirme a falha pelo motivo esperado (red), implemente o mínimo para passar (green) e refatore mantendo a suíte verde (refactor).
+- Ao corrigir um defeito reproduzível, adicione primeiro um teste de regressão que demonstre o problema. Quando a reprodução automatizada não for viável, registre o cenário e a verificação realizada.
+- Teste contratos e resultados observáveis, com casos representativos de sucesso, limites e falhas. Evite testes presos a detalhes internos, mocks excessivos e metas de cobertura sem relação com o risco.
+- Priorize testes unitários rápidos para lógica isolada, testes de integração nas fronteiras e poucos testes ponta a ponta para fluxos críticos. Isole rede, relógio, aleatoriedade e arquivos temporários para obter testes independentes e repetíveis.
+- Em mudanças exclusivamente documentais, visuais ou experimentos exploratórios de ML, use verificações adequadas ao artefato e registre-as; TDD se aplica à lógica determinística de suporte, enquanto a qualidade do modelo exige avaliação empírica.
+- Execute as verificações existentes pertinentes à alteração, incluindo testes, lint, tipos e build quando disponíveis. Informe comandos, resultados e limitações; diferencie verificações não executadas de verificações aprovadas.
+
+## Boas práticas do front
+
+As convenções de implementação permanecem em `docs/front/CODING.md`, e as de aparência em `docs/front/DESIGN.md`. Aplique também:
+
+- Mantenha componentes focados na apresentação e interação; isole acesso à API e lógica reutilizável nos módulos e composables correspondentes. A correção oficial e a autorização de acesso pertencem ao backend.
+- Defina estados de carregamento, vazio, sucesso e erro para operações assíncronas. Evite envios duplicados e resultados obsoletos quando uma nova requisição substituir a anterior.
+- Trate conteúdo externo como não confiável; prefira a interpolação segura do Vue e sanitize HTML quando sua renderização for indispensável. Mantenha credenciais privadas no backend.
+- Teste componentes pelas interações do usuário, rótulos, eventos e estados visíveis. Cubra fluxos críticos, como envio de prova e consulta de resultado, conforme forem implementados.
+- Verifique acessibilidade por teclado, foco, rótulos e comunicação de erros, além da responsividade dos fluxos alterados, respeitando os guias do front.
+
+## Boas práticas do backend
+
+- Use Python com tipagem nos contratos e nas funções públicas. Siga as convenções e ferramentas de formatação e análise presentes na configuração do projeto.
+- Separe transporte HTTP, serviços de aplicação, regras de domínio e acesso a dados conforme a complexidade real. Mantenha cálculos de notas e validações de gabarito testáveis sem servidor ou banco.
+- Valide dados e permissões no servidor em cada operação pertinente. Use consultas parametrizadas ou os recursos seguros da camada de persistência e retorne erros consistentes, sem expor rastros internos ou segredos.
+- Proteja gravações relacionadas com transações. Quando houver persistência, versione mudanças de esquema e documente sua aplicação e recuperação; defina o comportamento de reenvios e retries para evitar correções duplicadas.
+- Isole processamento pesado de imagens e inferência do tratamento de requisições quando os limites de tempo exigirem. Adote filas e workers somente quando essa necessidade estiver demonstrada.
+- Teste regras de pontuação, entradas inválidas, permissões e integração com persistência e inferência. Use dependências substituíveis nos testes unitários e recursos isolados nos testes de integração.
+- Registre identificadores e contexto suficientes para diagnosticar uma correção, preservando a privacidade das provas e dos participantes.
+
+## Boas práticas de MLOps
+
+- Separe preparação de dados, treinamento, avaliação e inferência em funções ou módulos reutilizáveis. Use notebooks como entrada para o código versionado, mantendo a lógica reutilizável em arquivos Python de `mlops/`.
+- Registre origem, licença, versão e critérios de anotação dos dados. Valide imagens e rótulos e mantenha dados sensíveis, datasets grandes e pesos fora do Git; documente como obter os artefatos autorizados.
+- Separe treino, validação e teste antes de ajustar pré-processamento ou aumentar dados. Agrupe páginas, recortes e variações da mesma prova ou origem para evitar vazamento entre conjuntos; ajuste transformações apenas com o treino.
+- Use validação para selecionar modelos e hiperparâmetros e preserve o teste para a avaliação final. Compare com um baseline simples, usando métricas ligadas à correção de provas, além de latência e memória no ambiente alvo.
+- Registre configuração, seeds, versões de dependências, dados, código e artefatos de cada experimento relevante. Informe limites de reprodutibilidade quando houver operações não determinísticas.
+- Mantenha o mesmo contrato de pré-processamento e saída no treinamento e na inferência, incluindo dimensões, canais, normalização e mapeamento de classes. Versione esse contrato com o modelo.
+- Teste carregamento, transformações, formatos e casos inválidos com amostras pequenas e sintéticas; inclua uma verificação rápida de inferência em CPU. Avalie a qualidade estatística em separado, com critérios e tolerâncias definidos na spec.
+- Defina nas specs o tratamento de marcações ambíguas e imagens ilegíveis, incluindo limiares validados e encaminhamento para revisão humana quando necessário. Registre a versão do modelo e os parâmetros usados para rastrear o resultado.
+
+### Compatibilidade de MLOps
 
 - Mantenha um único código Python versionado que possa ser executado no Google Colab e localmente.
 - Trate GPU como recurso opcional. O código deve continuar utilizável por participantes sem uma RTX 3060, incluindo execução sem GPU quando necessária.
