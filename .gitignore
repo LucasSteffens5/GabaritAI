@@ -4,3 +4,25 @@
 !.vscode/launch.json
 !.vscode/extensions.json
 *.code-workspace
+
+# Local-only exam data and container artifacts
+/artifacts/
+/backups/
+/data/
+/backend/var/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/node_modules/
+**/dist/
+**/coverage/
+**/.vite/
+**/*.tsbuildinfo
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example

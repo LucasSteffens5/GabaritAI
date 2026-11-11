@@ -1,0 +1,145 @@
+from datetime import UTC, datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+
+QualityStatus = Literal["PENDING", "APPROVED", "REJECTED"]
+QualityReason = Literal["BAD_ANGLE", "TOO_DARK", "CROPPED", "DAMAGED_OR_BLURRY"]
+GradingStatus = Literal["PENDING_AI", "NEEDS_REVIEW", "GRADED"]
+
+
+class ApiModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    @field_serializer("created_at", "updated_at", check_fields=False, when_used="json")
+    def serialize_utc(self, value: datetime | None) -> str | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+class ExamCreate(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    total_questions: int = Field(gt=0, strict=True)
+    default_options_count: int = Field(default=4, ge=2, le=26, strict=True)
+
+    @field_validator("title")
+    @classmethod
+    def strip_title(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("title must not be blank")
+        return value
+
+
+class QuestionInput(ApiModel):
+    question_number: int = Field(gt=0, strict=True)
+    options_count: int | None = Field(default=None, ge=2, le=26, strict=True)
+    answer_key: str | None = Field(default=None, min_length=1, max_length=1)
+
+    @field_validator("answer_key")
+    @classmethod
+    def uppercase_option(cls, value: str | None) -> str | None:
+        if value is not None and (len(value) != 1 or not "A" <= value <= "Z"):
+            raise ValueError("answer_key must be an uppercase A-Z option")
+        return value
+
+
+class QuestionsReplace(ApiModel):
+    questions: list[QuestionInput]
+
+
+class ExamSummary(ApiModel):
+    id: UUID
+    title: str
+    total_questions: int
+    default_options_count: int
+    status: Literal["DRAFT", "PUBLISHED"]
+    created_at: datetime
+    updated_at: datetime
+
+
+class QuestionRead(ApiModel):
+    id: UUID
+    exam_id: UUID
+    question_number: int
+    options_count: int
+    answer_key: str | None
+    is_custom_options: bool
+
+
+class ExamDetail(ExamSummary):
+    questions: list[QuestionRead]
+
+
+class Page(ApiModel):
+    items: list[ExamSummary]
+    total: int
+    limit: int
+    offset: int
+
+
+class SubmissionSummary(ApiModel):
+    id: UUID
+    exam_id: UUID
+    student_identifier: str
+    image_url: str
+    quality_gate_status: QualityStatus
+    quality_failure_reasons: list[QualityReason]
+    grading_status: GradingStatus
+    created_at: datetime
+    updated_at: datetime
+
+
+class SubmissionAnswerRead(ApiModel):
+    id: UUID
+    submission_id: UUID
+    question_number: int
+    read_option: str | None
+    confidence: float | None
+    is_uncertain: bool
+    uncertainty_reason: str | None
+    manual_override: str | None
+    is_correct: bool | None
+
+
+class SubmissionDetail(SubmissionSummary):
+    answers: list[SubmissionAnswerRead]
+
+
+class SubmissionPage(ApiModel):
+    items: list[SubmissionSummary]
+    total: int
+    limit: int
+    offset: int
+
+
+class ErrorDetail(ApiModel):
+    field: str | None = None
+    code: str
+    message: str
+
+
+class ErrorResponse(ApiModel):
+    code: str
+    message: str
+    details: list[ErrorDetail]
+    request_id: str
+
+
+class ApiError(Exception):
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        details: list[dict[str, Any]] | None = None,
+    ):
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+        self.details = details or []
+        super().__init__(message)

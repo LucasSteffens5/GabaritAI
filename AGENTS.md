@@ -11,6 +11,11 @@
 - **Backend:** implemente serviços e regras de negócio usando Python. Registre specs e tarefas em `docs/backend/`.
 - **MLOps:** mantenha em `mlops/` todo código relacionado à criação, ajuste, fine-tuning e transferência de aprendizado de modelos. Registre specs e tarefas em `docs/mlops/`.
 
+## Ambiente de execução
+
+- **Front e Backend:** use Docker Compose para desenvolvimento, instalação de dependências, geração de artefatos e verificações. Não instale nem execute seus runtimes no host. Consulte o README para comandos. Dentro da rede Compose, processos escutam em `0.0.0.0`; portas publicadas no host ficam restritas a `127.0.0.1`.
+- **MLOps:** execute notebooks e experimentos sempre no Google Colab. Mantenha em `mlops/` o código Python reutilizável por Colab; GPU é opcional. Dados privados, datasets grandes e pesos permanecem fora do Git.
+
 ## Boas práticas gerais de codificação
 
 - **KISS e YAGNI:** implemente a solução mais simples que atende aos requisitos atuais. Introduza abstrações, extensões e infraestrutura quando houver uma necessidade concreta documentada.
@@ -65,9 +70,9 @@ As convenções de implementação permanecem em `docs/front/CODING.md`, e as de
 
 ### Compatibilidade de MLOps
 
-- Mantenha um único código Python versionado que possa ser executado no Google Colab e localmente.
+- Mantenha o código Python reutilizável versionado em `mlops/` e execute notebooks e experimentos no Google Colab.
 - Trate GPU como recurso opcional. O código deve continuar utilizável por participantes sem uma RTX 3060, incluindo execução sem GPU quando necessária.
-- Registre nas instruções de uso como executar o mesmo código nos dois ambientes e quais recursos são opcionais.
+- Registre nas instruções de uso como obter e executar o código no Colab e quais recursos são opcionais.
 - Escolha frameworks e detalhes de implementação de IA nas specs das funcionalidades, sem presumir uma tecnologia neste arquivo.
 
 ## Orientações do projeto
