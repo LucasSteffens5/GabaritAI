@@ -10,5 +10,6 @@ Documente nesta área serviços, regras de negócio, persistência, segurança e
 | 002 | Gestão de Provas e Construtor de Gabarito | concluída | [Spec](002-exam-management/spec.md) · [Tarefas](002-exam-management/tasks.md) |
 | 003 | Upload em Lote e Quality Gate de Imagens | concluída | [Spec](003-batch-upload-quality-gate/spec.md) · [Tarefas](003-batch-upload-quality-gate/tasks.md) |
 | 004 | Pipeline Stub de Correção e Revisão Manual de Incertezas | em revisão | [Spec](004-grading-review/spec.md) · [Tarefas](004-grading-review/tasks.md) |
+| 005 | Painel de Resultados e Espelho de Correção por Aluno | em-revisao | [Spec](005-exam-results/spec.md) · [Tarefas](005-exam-results/tasks.md) |
 
 Adicione uma linha por funcionalidade. Exemplo de formato: `001 | Nome da funcionalidade | rascunho | 001-nome/spec.md`. Os exemplos dos modelos são ilustrativos e não representam demandas aprovadas.

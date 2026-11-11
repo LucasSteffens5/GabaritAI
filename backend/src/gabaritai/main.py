@@ -18,6 +18,7 @@ from gabaritai.config import Settings, get_settings
 from gabaritai.database import SessionLocal, engine, get_session
 from gabaritai.grading import GradingEngineService, StubGradingEngine
 from gabaritai.models import Exam, Submission
+from gabaritai.results import list_results, results_summary, submission_result_detail
 from gabaritai.schemas import (
     AnswerKeyReplace,
     ApiError,
@@ -28,12 +29,16 @@ from gabaritai.schemas import (
     ExamCreate,
     ExamDetail,
     ExamPage,
+    ExamResultsPage,
+    ExamResultsSummary,
     GradeBatchResult,
     QuestionsReplace,
     ResolveAnswer,
+    ResultStatus,
     ReviewQueue,
     SubmissionDetail,
     SubmissionPage,
+    SubmissionResultDetail,
     SubmissionSummary,
 )
 from gabaritai.services import (
@@ -218,6 +223,39 @@ def exams(
         limit=limit,
         offset=offset,
     )
+
+
+@app.get("/api/v1/exams/{exam_id}/results-summary", response_model=ExamResultsSummary)
+def exam_results_summary(
+    exam_id: UUID, session: Session = Depends(get_session)
+) -> ExamResultsSummary:
+    return results_summary(session, str(exam_id))
+
+
+@app.get("/api/v1/exams/{exam_id}/results", response_model=ExamResultsPage)
+def exam_results(
+    exam_id: UUID,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    status: ResultStatus | None = Query(default=None),
+    q: str | None = Query(default=None),
+    session: Session = Depends(get_session),
+) -> ExamResultsPage:
+    query = q.strip() if q is not None else None
+    if query is not None and len(query) > 200:
+        raise ApiError(
+            422,
+            "VALIDATION_ERROR",
+            "Revise os dados enviados.",
+            [
+                {
+                    "field": "q",
+                    "code": "string_too_long",
+                    "message": "O termo deve ter até 200 caracteres.",
+                }
+            ],
+        )
+    return list_results(session, str(exam_id), limit, offset, status, query or None)
 
 
 @app.get("/api/v1/exams/{exam_id}", response_model=ExamDetail)
@@ -502,6 +540,16 @@ def submission_by_id(
         updated_at=item.updated_at,
         answers=item.answers,
     )
+
+
+@app.get(
+    "/api/v1/submissions/{submission_id}/detail",
+    response_model=SubmissionResultDetail,
+)
+def submission_result_by_id(
+    submission_id: UUID, session: Session = Depends(get_session)
+) -> SubmissionResultDetail:
+    return submission_result_detail(session, str(submission_id))
 
 
 @app.post("/api/v1/exams/{exam_id}/grade-batch", response_model=GradeBatchResult)

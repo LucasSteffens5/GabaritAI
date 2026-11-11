@@ -212,3 +212,90 @@ test('grades approved scans and resolves the complete manual review queue', asyn
   expect(detail.final_grade).toBe(7)
   expect(detail.answers.filter((answer) => answer.is_uncertain && answer.manual_override).length).toBe(2)
 })
+
+test('shows persistent results and an auditable student mirror', async ({ page, request }) => {
+  const api = process.env.API_BASE_URL
+  const created = await request.post(`${api}/exams`, {
+    data: { title: `Resultados E2E ${Date.now()}`, total_questions: 10 },
+  })
+  expect(created.status()).toBe(201)
+  const exam = await created.json() as { id: string }
+  const questions = Array.from({ length: 10 }, (_, index) => ({
+    question_number: index + 1,
+    options_count: 4,
+    answer_key: 'A',
+  }))
+  expect((await request.put(`${api}/exams/${exam.id}/answer-key`, { data: { questions } })).status()).toBe(200)
+  expect((await request.post(`${api}/exams/${exam.id}/publish`)).status()).toBe(200)
+
+  const png = await makePng(page)
+  const submissionIds: string[] = []
+  for (let index = 0; index < 10; index += 1) {
+    const uploaded = await request.post(`${api}/exams/${exam.id}/submissions/batch`, {
+      multipart: {
+        images: { name: `scan-${index}.png`, mimeType: 'image/png', buffer: png },
+        student_identifiers: `Aluno ${String(index).padStart(2, '0')}`,
+      },
+    })
+    expect(uploaded.status()).toBe(200)
+    const body = await uploaded.json() as { items: { submission: { id: string } }[] }
+    submissionIds.push(body.items[0].submission.id)
+  }
+  const rejectedUpload = await request.post(`${api}/exams/${exam.id}/submissions/batch`, {
+    multipart: {
+      images: { name: '[too_dark].png', mimeType: 'image/png', buffer: png },
+      student_identifiers: 'Aluno reprovado',
+    },
+  })
+  expect(rejectedUpload.status()).toBe(200)
+  expect((await request.post(`${api}/exams/${exam.id}/grade-batch`)).status()).toBe(200)
+
+  const queueResponse = await request.get(`${api}/exams/${exam.id}/review-queue`)
+  const queue = await queueResponse.json() as {
+    items: { submission_id: string; questions: { question_number: number }[] }[]
+  }
+  expect(queue.items.length).toBeGreaterThan(0)
+  const reviewedIds = new Set(queue.items.map((item) => item.submission_id))
+  for (const item of queue.items) {
+    for (const question of item.questions) {
+      expect((await request.patch(
+        `${api}/submissions/${item.submission_id}/answers/${question.question_number}/resolve`,
+        { data: { decision: 'A' } },
+      )).status()).toBe(200)
+    }
+  }
+
+  const reviewedIndex = submissionIds.indexOf([...reviewedIds][0])
+  const reviewedName = `Aluno ${String(reviewedIndex).padStart(2, '0')}`
+  await page.goto('/resultados')
+  await page.getByLabel('Prova publicada').selectOption(exam.id)
+  await expect(page).toHaveURL(new RegExp(`/resultados\\?examId=${exam.id}`))
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Resultados por aluno' })).toBeVisible()
+  await expect(page.getByText('11', { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('row').filter({ hasText: 'Aluno reprovado' }),
+  ).toContainText('Foto reprovada')
+  const reviewedButton = page.getByRole('button', { name: `Ver espelho de ${reviewedName}` })
+  await reviewedButton.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: reviewedName })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('Revisada manualmente').first()).toBeVisible()
+  await expect(dialog.getByRole('img', { name: `Foto da prova de ${reviewedName}` })).toBeVisible()
+
+  for (const width of [320, 833, 834]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
+    const columns = await dialog.locator('.result-detail-layout').evaluate((element) =>
+      getComputedStyle(element).gridTemplateColumns.split(' ').length,
+    )
+    expect(columns).toBe(width < 834 ? 1 : 2)
+  }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(reviewedButton).toBeFocused()
+
+  await page.getByRole('button', { name: 'Ver espelho de Aluno reprovado' }).click()
+  await expect(page.getByRole('dialog', { name: 'Aluno reprovado' })).toContainText('TOO_DARK')
+})

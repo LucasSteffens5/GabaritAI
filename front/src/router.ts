@@ -10,7 +10,7 @@ export const router = createRouter({
     { path: '/provas/:id', component: () => import('./views/ExamDetailView.vue'), meta: { title: 'Gabarito' } },
     { path: '/upload', component: () => import('./views/UploadView.vue'), meta: { title: 'Upload/Triagem' } },
     { path: '/revisao', component: () => import('./views/ReviewView.vue'), meta: { title: 'Revisão Manual' } },
-    { path: '/resultados', component: () => import('./views/FutureView.vue'), meta: { title: 'Resultados', purpose: 'Consulte as correções das provas.' } },
+    { path: '/resultados', component: () => import('./views/ResultsView.vue'), meta: { title: 'Resultados' } },
     { path: '/:pathMatch(.*)*', component: () => import('./views/NotFoundView.vue'), meta: { title: 'Página não encontrada' } },
   ],
   scrollBehavior(_to, _from, savedPosition) {

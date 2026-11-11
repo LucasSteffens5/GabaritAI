@@ -56,6 +56,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exams/{exam_id}/results-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exam Results Summary */
+        get: operations["exam_results_summary_api_v1_exams__exam_id__results_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exams/{exam_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exam Results */
+        get: operations["exam_results_api_v1_exams__exam_id__results_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exams/{exam_id}": {
         parameters: {
             query?: never;
@@ -189,6 +223,23 @@ export interface paths {
         post?: never;
         /** Submission Delete */
         delete: operations["submission_delete_api_v1_submissions__submission_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/submissions/{submission_id}/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Submission Result By Id */
+        get: operations["submission_result_by_id_api_v1_submissions__submission_id__detail_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -377,6 +428,57 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** ExamResultItem */
+        ExamResultItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Student Identifier */
+            student_identifier: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "GRADED" | "NEEDS_REVIEW" | "REJECTED";
+            /** Final Grade */
+            final_grade: number | null;
+            /** Correct Count */
+            correct_count: number | null;
+            /** Total Questions */
+            total_questions: number;
+            /** Percentage */
+            percentage: number | null;
+        };
+        /** ExamResultsPage */
+        ExamResultsPage: {
+            /** Items */
+            items: components["schemas"]["ExamResultItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** ExamResultsSummary */
+        ExamResultsSummary: {
+            /** Total Submissions */
+            total_submissions: number;
+            /** Graded Count */
+            graded_count: number;
+            /** Rejected Count */
+            rejected_count: number;
+            /** Needs Review Count */
+            needs_review_count: number;
+            /** Average Grade */
+            average_grade: number | null;
+            /** Highest Grade */
+            highest_grade: number | null;
+            /** Lowest Grade */
+            lowest_grade: number | null;
+        };
         /** GradeBatchResult */
         GradeBatchResult: {
             /** Processed Count */
@@ -432,6 +534,21 @@ export interface components {
              * @enum {string}
              */
             decision: "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z" | "BLANK" | "ANNULLED";
+        };
+        /** ResultQuestion */
+        ResultQuestion: {
+            /** Question Number */
+            question_number: number;
+            /** Read Option */
+            read_option: string | null;
+            /** Manual Override */
+            manual_override: string | null;
+            /** Effective Option */
+            effective_option: string | null;
+            /** Correct Option */
+            correct_option: string | null;
+            /** Is Correct */
+            is_correct: boolean | null;
         };
         /** ReviewQuestion */
         ReviewQuestion: {
@@ -543,6 +660,54 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+        };
+        /** SubmissionResultDetail */
+        SubmissionResultDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Exam Id
+             * Format: uuid
+             */
+            exam_id: string;
+            /** Student Identifier */
+            student_identifier: string;
+            /** Image Url */
+            image_url: string;
+            /**
+             * Quality Gate Status
+             * @enum {string}
+             */
+            quality_gate_status: "PENDING" | "APPROVED" | "REJECTED";
+            /** Quality Failure Reasons */
+            quality_failure_reasons: ("BAD_ANGLE" | "TOO_DARK" | "CROPPED" | "DAMAGED_OR_BLURRY")[];
+            /**
+             * Grading Status
+             * @enum {string}
+             */
+            grading_status: "PENDING_AI" | "NEEDS_REVIEW" | "GRADED";
+            /** Final Grade */
+            final_grade: number | null;
+            /** Created At */
+            created_at: string | null;
+            /** Updated At */
+            updated_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "GRADED" | "NEEDS_REVIEW" | "REJECTED";
+            /** Correct Count */
+            correct_count: number | null;
+            /** Total Questions */
+            total_questions: number;
+            /** Percentage */
+            percentage: number | null;
+            /** Questions */
+            questions: components["schemas"]["ResultQuestion"][];
         };
         /** SubmissionSummary */
         SubmissionSummary: {
@@ -864,6 +1029,181 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExamDetail"];
+                };
+            };
+            /** @description Recurso inexistente. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflito com o estado atual. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Upload acima do limite. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tipo de conteúdo não aceito. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Dados inválidos. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna sem detalhes sensíveis. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Banco ou storage indisponível. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    exam_results_summary_api_v1_exams__exam_id__results_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exam_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamResultsSummary"];
+                };
+            };
+            /** @description Recurso inexistente. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflito com o estado atual. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Upload acima do limite. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tipo de conteúdo não aceito. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Dados inválidos. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna sem detalhes sensíveis. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Banco ou storage indisponível. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    exam_results_api_v1_exams__exam_id__results_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                status?: ("GRADED" | "NEEDS_REVIEW" | "REJECTED") | null;
+                q?: string | null;
+            };
+            header?: never;
+            path: {
+                exam_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamResultsPage"];
                 };
             };
             /** @description Recurso inexistente. */
@@ -1742,6 +2082,91 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Recurso inexistente. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflito com o estado atual. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Upload acima do limite. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tipo de conteúdo não aceito. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Dados inválidos. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna sem detalhes sensíveis. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Banco ou storage indisponível. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submission_result_by_id_api_v1_submissions__submission_id__detail_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submission_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResultDetail"];
+                };
             };
             /** @description Recurso inexistente. */
             404: {

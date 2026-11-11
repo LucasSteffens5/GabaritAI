@@ -98,6 +98,12 @@ export function publishExam(examId: string): Promise<ExamDetail> {
 
 export type SubmissionSummary = components['schemas']['SubmissionSummary']
 export type SubmissionDetail = components['schemas']['SubmissionDetail']
+export type ExamResultsSummary = components['schemas']['ExamResultsSummary']
+export type ExamResultItem = components['schemas']['ExamResultItem']
+export type ExamResultsPage = components['schemas']['ExamResultsPage']
+export type SubmissionResultDetail = components['schemas']['SubmissionResultDetail']
+export type ResultQuestion = components['schemas']['ResultQuestion']
+export type ResultStatus = ExamResultItem['status']
 export type SubmissionPage = components['schemas']['SubmissionPage']
 export type BatchSubmissionResult = components['schemas']['BatchSubmissionResult']
 export type GradeBatchResult = components['schemas']['GradeBatchResult']
@@ -105,6 +111,38 @@ export type ReviewQueue = components['schemas']['ReviewQueue']
 export type ReviewQueueItem = components['schemas']['ReviewQueueItem']
 export type ReviewQuestion = components['schemas']['ReviewQuestion']
 export type ManualDecision = components['schemas']['ResolveAnswer']['decision']
+
+export interface ExamResultsQuery {
+  limit: number
+  offset: number
+  status?: ResultStatus
+  q?: string
+}
+
+export function fetchExamResultsSummary(
+  examId: string,
+  signal?: AbortSignal,
+): Promise<ExamResultsSummary> {
+  return apiRequest(`/exams/${examId}/results-summary`, { signal })
+}
+
+export function fetchExamResults(
+  examId: string,
+  filters: ExamResultsQuery,
+  signal?: AbortSignal,
+): Promise<ExamResultsPage> {
+  const query = new URLSearchParams({ limit: String(filters.limit), offset: String(filters.offset) })
+  if (filters.status) query.set('status', filters.status)
+  if (filters.q) query.set('q', filters.q)
+  return apiRequest(`/exams/${examId}/results?${query}`, { signal })
+}
+
+export function fetchSubmissionResultDetail(
+  submissionId: string,
+  signal?: AbortSignal,
+): Promise<SubmissionResultDetail> {
+  return apiRequest(`/submissions/${submissionId}/detail`, { signal })
+}
 
 export interface BatchUploadEntry {
   image: File
