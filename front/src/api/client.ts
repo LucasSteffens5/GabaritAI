@@ -1,7 +1,10 @@
 import type { components } from './openapi'
 
-export type ExamSummary = components['schemas']['ExamSummary']
-export type ExamPage = components['schemas']['Page']
+export type ExamPage = components['schemas']['ExamPage']
+export type ExamDetail = components['schemas']['ExamDetail']
+export type ExamCreate = components['schemas']['ExamCreate']
+export type AnswerKeyQuestion = components['schemas']['AnswerKeyQuestionInput']
+export type QuestionRead = components['schemas']['QuestionRead']
 export type ApiErrorBody = components['schemas']['ErrorResponse']
 
 export type ApiClientError =
@@ -67,4 +70,28 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
 export function fetchExams(limit: number, offset: number, signal?: AbortSignal): Promise<ExamPage> {
   const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
   return apiRequest(`/exams?${query}`, { signal })
+}
+
+export function createExam(payload: ExamCreate): Promise<ExamDetail> {
+  return apiRequest('/exams', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+}
+
+export function fetchExam(examId: string, signal?: AbortSignal): Promise<ExamDetail> {
+  return apiRequest(`/exams/${examId}`, { signal })
+}
+
+export function saveAnswerKey(examId: string, questions: AnswerKeyQuestion[]): Promise<ExamDetail> {
+  return apiRequest(`/exams/${examId}/answer-key`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ questions }),
+  })
+}
+
+export function publishExam(examId: string): Promise<ExamDetail> {
+  return apiRequest(`/exams/${examId}/publish`, { method: 'POST' })
 }

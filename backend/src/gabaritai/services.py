@@ -8,12 +8,12 @@ from typing import BinaryIO, Literal, Protocol
 from uuid import uuid4
 
 from PIL import Image, UnidentifiedImageError
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, selectinload
 
 from gabaritai.config import Settings
-from gabaritai.models import Exam, ExamQuestion, Submission
-from gabaritai.schemas import ApiError, ExamCreate, QuestionInput
+from gabaritai.models import Exam, ExamQuestion, Submission, utc_now
+from gabaritai.schemas import AnswerKeyQuestionInput, ApiError, ExamCreate, QuestionInput
 
 
 class StoredImage:
@@ -104,12 +104,27 @@ def option_letter_is_valid(value: str | None, options_count: int) -> bool:
 
 def create_exam(session: Session, payload: ExamCreate) -> Exam:
     exam = Exam(**payload.model_dump())
+    exam.questions = [
+        ExamQuestion(
+            question_number=question_number,
+            options_count=exam.default_options_count,
+            answer_key=None,
+            is_custom_options=False,
+        )
+        for question_number in range(1, exam.total_questions + 1)
+    ]
     session.add(exam)
     session.commit()
     return exam
 
 
+def begin_write(session: Session) -> None:
+    if session.bind is not None and session.bind.dialect.name == "sqlite":
+        session.execute(text("BEGIN IMMEDIATE"))
+
+
 def replace_questions(session: Session, exam_id: str, questions: list[QuestionInput]) -> Exam:
+    begin_write(session)
     exam = session.scalar(
         select(Exam).where(Exam.id == exam_id).options(selectinload(Exam.questions))
     )
@@ -118,31 +133,131 @@ def replace_questions(session: Session, exam_id: str, questions: list[QuestionIn
     if exam.status != "DRAFT":
         raise ApiError(409, "STATE_CONFLICT", "Provas publicadas não podem ser alteradas.")
     seen: set[int] = set()
-    new_questions: list[ExamQuestion] = []
-    for question in questions:
-        if question.question_number > exam.total_questions or question.question_number in seen:
+    supplied: dict[int, QuestionInput] = {}
+    for input_question in questions:
+        if (
+            input_question.question_number > exam.total_questions
+            or input_question.question_number in seen
+        ):
             raise ApiError(422, "VALIDATION_ERROR", "Número de questão duplicado ou fora da prova.")
-        seen.add(question.question_number)
-        options_count = question.options_count or exam.default_options_count
-        if not option_letter_is_valid(question.answer_key, options_count):
+        seen.add(input_question.question_number)
+        options_count = input_question.options_count or exam.default_options_count
+        if not option_letter_is_valid(input_question.answer_key, options_count):
             raise ApiError(422, "VALIDATION_ERROR", "O gabarito não pertence às opções da questão.")
-        new_questions.append(
-            ExamQuestion(
-                question_number=question.question_number,
-                options_count=options_count,
-                answer_key=question.answer_key,
-                is_custom_options=options_count != exam.default_options_count,
-            )
+        supplied[input_question.question_number] = input_question
+    existing = {question.question_number: question for question in exam.questions}
+    changed = False
+    for question_number in range(1, exam.total_questions + 1):
+        replacement = supplied.get(question_number)
+        options_count = (
+            replacement.options_count or exam.default_options_count
+            if replacement is not None
+            else exam.default_options_count
         )
-    exam.questions.clear()
-    session.flush()
-    exam.questions.extend(new_questions)
+        answer_key = replacement.answer_key if replacement is not None else None
+        saved_question = existing.get(question_number)
+        if saved_question is None:
+            changed = True
+            exam.questions.append(
+                ExamQuestion(
+                    question_number=question_number,
+                    options_count=options_count,
+                    answer_key=answer_key,
+                    is_custom_options=options_count != exam.default_options_count,
+                )
+            )
+        else:
+            if (
+                saved_question.options_count,
+                saved_question.answer_key,
+                saved_question.is_custom_options,
+            ) != (
+                options_count,
+                answer_key,
+                options_count != exam.default_options_count,
+            ):
+                changed = True
+            saved_question.options_count = options_count
+            saved_question.answer_key = answer_key
+            saved_question.is_custom_options = options_count != exam.default_options_count
+    if changed:
+        exam.updated_at = utc_now()
+    session.commit()
+    session.refresh(exam)
+    return exam
+
+
+def replace_answer_key(
+    session: Session, exam_id: str, questions: list[AnswerKeyQuestionInput]
+) -> Exam:
+    begin_write(session)
+    exam = session.scalar(
+        select(Exam).where(Exam.id == exam_id).options(selectinload(Exam.questions))
+    )
+    if exam is None:
+        raise ApiError(404, "NOT_FOUND", "Prova não encontrada.")
+    if exam.status != "DRAFT":
+        raise ApiError(409, "STATE_CONFLICT", "Provas publicadas não podem ser alteradas.")
+    question_by_number = {question.question_number: question for question in exam.questions}
+    supplied_numbers = [question.question_number for question in questions]
+    expected_numbers = set(range(1, exam.total_questions + 1))
+    if (
+        len(supplied_numbers) != len(set(supplied_numbers))
+        or set(supplied_numbers) != expected_numbers
+    ):
+        session.rollback()
+        raise ApiError(
+            422,
+            "VALIDATION_ERROR",
+            "Envie exatamente uma configuração para cada questão da prova.",
+            [
+                {
+                    "field": "questions",
+                    "code": "INVALID_QUESTION_SET",
+                    "message": "Questões ausentes, duplicadas ou fora da prova.",
+                }
+            ],
+        )
+    for question_input in questions:
+        if not option_letter_is_valid(question_input.answer_key, question_input.options_count):
+            session.rollback()
+            raise ApiError(
+                422,
+                "VALIDATION_ERROR",
+                "O gabarito não pertence às opções da questão.",
+                [
+                    {
+                        "field": f"questions.{question_input.question_number - 1}.answer_key",
+                        "code": "INVALID_OPTION",
+                        "message": "A alternativa não pertence à questão.",
+                    }
+                ],
+            )
+    changed = False
+    for question_input in questions:
+        question = question_by_number.get(question_input.question_number)
+        if question is None:
+            session.rollback()
+            raise ApiError(422, "VALIDATION_ERROR", "A matriz da prova está incompleta.")
+        is_custom_options = question_input.options_count != exam.default_options_count
+        if (question.options_count, question.answer_key, question.is_custom_options) != (
+            question_input.options_count,
+            question_input.answer_key,
+            is_custom_options,
+        ):
+            question.options_count = question_input.options_count
+            question.answer_key = question_input.answer_key
+            question.is_custom_options = is_custom_options
+            changed = True
+    if changed:
+        exam.updated_at = utc_now()
     session.commit()
     session.refresh(exam)
     return exam
 
 
 def publish_exam(session: Session, exam_id: str) -> Exam:
+    begin_write(session)
     exam = session.scalar(
         select(Exam).where(Exam.id == exam_id).options(selectinload(Exam.questions))
     )
@@ -170,11 +285,14 @@ def list_exams(session: Session, limit: int, offset: int) -> tuple[list[Exam], i
     items = list(
         session.scalars(
             select(Exam)
+            .options(selectinload(Exam.questions))
             .order_by(Exam.created_at.desc(), Exam.id.desc())
             .limit(limit)
             .offset(offset)
         )
     )
+    for exam in items:
+        exam.questions.sort(key=lambda question: question.question_number)
     return items, total
 
 

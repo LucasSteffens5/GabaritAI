@@ -6,7 +6,8 @@ export const router = createRouter({
   routes: [
     { path: '/', redirect: '/provas' },
     { path: '/provas', component: () => import('./views/ExamsView.vue'), meta: { title: 'Provas' } },
-    { path: '/provas/novo', component: () => import('./views/FutureView.vue'), meta: { title: 'Novo Gabarito', purpose: 'Crie um gabarito para uma nova prova.' } },
+    { path: '/provas/novo', component: () => import('./views/CreateExamView.vue'), meta: { title: 'Nova Prova' } },
+    { path: '/provas/:id', component: () => import('./views/ExamDetailView.vue'), meta: { title: 'Gabarito' } },
     { path: '/upload', component: () => import('./views/FutureView.vue'), meta: { title: 'Upload/Triagem', purpose: 'Envie fotos de provas para a avaliação de qualidade.' } },
     { path: '/revisao', component: () => import('./views/FutureView.vue'), meta: { title: 'Revisão Manual', purpose: 'Confira marcações que precisam de revisão.' } },
     { path: '/resultados', component: () => import('./views/FutureView.vue'), meta: { title: 'Resultados', purpose: 'Consulte as correções das provas.' } },

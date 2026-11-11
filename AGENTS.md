@@ -85,3 +85,4 @@ As convenções de implementação permanecem em `docs/front/CODING.md`, e as de
 - Prefira soluções simples e consistentes com as dependências e ferramentas já presentes. Adicione dependências somente quando necessário.
 - Atualize a documentação quando uma alteração mudar o uso, a configuração ou o comportamento do projeto.
 - Ao concluir, resuma os arquivos alterados e informe as verificações realizadas e seus resultados.
+- Sempre limpe residuos do docker que nao estejam mais sendo utilizados ou de spec anteriores durante desenvolvimento. Faca um step de limpeza sempre depois de comitar tudo e abrir pr

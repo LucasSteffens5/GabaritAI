@@ -70,6 +70,8 @@ docker compose -p gabaritai-e2e stop
 
 Não use `down --volumes` nesse projeto: `stop` preserva o volume de teste e não toca os volumes de desenvolvimento. O runner chama a API de `backend:8000` pelo proxy `/api` do Vite. Screenshots e relatórios ficam em `artifacts/playwright/`, ignorado pelo Git.
 
+O Lighthouse usa a página de listagem por padrão. Para medir outra rota, defina `LIGHTHOUSE_URL` antes de executar o serviço. Para medir o editor, crie uma prova no banco E2E e use `http://front-e2e:5174/provas/<id>`.
+
 ## Contrato OpenAPI e tipos TypeScript
 
 Exporte o contrato a partir da aplicação FastAPI sem depender de serviço remoto:
@@ -119,6 +121,16 @@ Pare o projeto sem remover seus volumes até revisar o resultado. Para investiga
 - Lighthouse mobile em `http://front-e2e:5174/provas`: performance 73, accessibility 95, best practices 74, SEO 82; LCP 7,0 s, CLS 0, TBT 180 ms; INP indisponível. Foi medido contra o servidor Vite de desenvolvimento no container, com throttling simulado; não representa uma build de produção.
 
 `npm ci` reportou 6 avisos de severidade moderada em dependências transitivas de desenvolvimento e nenhum aviso alto/crítico. O backend reportou um aviso de depreciação na integração do Starlette TestClient com httpx. Esses avisos não falharam as verificações.
+
+## Resultados da Spec 02 — 2026-11-11
+
+- Backend: pytest **26 passed**; Ruff format/check e mypy aprovados. O teste de migração partiu da revisão `ea69cfdfae2e` em SQLite temporário; completou apenas lacunas dos rascunhos, preservou a questão existente e deixou a prova publicada intacta.
+- Frontend: Vitest **18 passed**; typecheck, ESLint e build Vite aprovados. O build gerou chunks dinâmicos de criação (2,42 kB), listagem (3,38 kB) e editor (6,33 kB), antes de gzip.
+- Playwright com API e volumes isolados: **7 passed**, cobrindo criação, edição, salvamento, publicação e recarga. O editor foi verificado por teclado, anúncios, alvos de 44 × 44 px e overflow em 320 px e nos breakpoints de 320 a 1441 px.
+- Lighthouse no editor (`/provas/<id>`) com Vite em modo de desenvolvimento no Compose e throttling mobile simulado: performance 65, acessibilidade 96, boas práticas 74, SEO 82; LCP 7467 ms, CLS 0, TBT 457 ms e INP indisponível. A medição não representa uma build de produção.
+- OpenAPI e tipos TypeScript foram exportados e gerados duas vezes com hashes estáveis. O endpoint de gabarito persiste a matriz inteira, enquanto a migração apenas preenche questões faltantes em provas `DRAFT`.
+
+O backend emitiu um aviso de depreciação de Starlette TestClient/httpx. Não houve falhas nas verificações finais.
 
 ## Configuração e escopo
 

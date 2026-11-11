@@ -90,6 +90,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exams/{exam_id}/answer-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Answer Key Replace */
+        put: operations["answer_key_replace_api_v1_exams__exam_id__answer_key_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exams/{exam_id}/publish": {
         parameters: {
             query?: never;
@@ -163,6 +180,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnswerKeyQuestionInput */
+        AnswerKeyQuestionInput: {
+            /** Question Number */
+            question_number: number;
+            /** Options Count */
+            options_count: number;
+            /** Answer Key */
+            answer_key: string | null;
+        };
+        /** AnswerKeyReplace */
+        AnswerKeyReplace: {
+            /** Questions */
+            questions: components["schemas"]["AnswerKeyQuestionInput"][];
+        };
         /** Body_submission_create_api_v1_exams__exam_id__submissions_post */
         Body_submission_create_api_v1_exams__exam_id__submissions_post: {
             /** Student Identifier */
@@ -227,33 +258,10 @@ export interface components {
             /** Questions */
             questions: components["schemas"]["QuestionRead"][];
         };
-        /** ExamSummary */
-        ExamSummary: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Title */
-            title: string;
-            /** Total Questions */
-            total_questions: number;
-            /** Default Options Count */
-            default_options_count: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "DRAFT" | "PUBLISHED";
-            /** Created At */
-            created_at: string | null;
-            /** Updated At */
-            updated_at: string | null;
-        };
-        /** Page */
-        Page: {
+        /** ExamPage */
+        ExamPage: {
             /** Items */
-            items: components["schemas"]["ExamSummary"][];
+            items: components["schemas"]["ExamDetail"][];
             /** Total */
             total: number;
             /** Limit */
@@ -599,7 +607,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page"];
+                    "application/json": components["schemas"]["ExamPage"];
                 };
             };
             /** @description Recurso inexistente. */
@@ -851,6 +859,95 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["QuestionsReplace"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamDetail"];
+                };
+            };
+            /** @description Recurso inexistente. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflito com o estado atual. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Upload acima do limite. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tipo de conteúdo não aceito. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Dados inválidos. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna sem detalhes sensíveis. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Banco ou storage indisponível. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    answer_key_replace_api_v1_exams__exam_id__answer_key_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exam_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerKeyReplace"];
             };
         };
         responses: {

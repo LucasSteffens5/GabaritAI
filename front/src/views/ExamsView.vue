@@ -112,7 +112,11 @@ const hasNext = computed(() => (page.value?.total ?? 0) > offset.value + limit)
           class="exam-row"
         >
           <div>
-            <h3>{{ exam.title }}</h3>
+            <h3>
+              <RouterLink :to="`/provas/${exam.id}`">
+                {{ exam.title }}
+              </RouterLink>
+            </h3>
             <p>{{ exam.total_questions }} questões</p>
           </div>
           <span class="exam-status">{{ exam.status === 'PUBLISHED' ? 'Publicada' : 'Rascunho' }}</span>
