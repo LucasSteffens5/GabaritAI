@@ -2,7 +2,12 @@
 
 Documente nesta área funcionalidades de interface, navegação, acessibilidade e experiência do usuário. Para cada funcionalidade, crie uma pasta numerada e copie os [modelos de spec](_templates/spec.md) e de [tasks](_templates/tasks.md).
 
-## Índice
+## Orientações para o Codex
+
+- [Orientações técnicas](CODING.md): leitura obrigatória antes de planejar, implementar ou revisar o front.
+- [Guia visual](DESIGN.md): leitura obrigatória para telas, componentes e estilos.
+
+## Índice de funcionalidades
 
 | ID | Funcionalidade | Status | Documentação |
 | --- | --- | --- | --- |

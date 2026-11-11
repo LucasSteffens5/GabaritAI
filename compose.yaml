@@ -1,0 +1,135 @@
+name: gabaritai
+
+services:
+  backend:
+    build:
+      context: ./backend
+    working_dir: /workspace
+    command: uv run uvicorn gabaritai.main:app --host 0.0.0.0 --port 8000 --reload
+    environment:
+      DATABASE_URL: sqlite:////data/gabaritai.db
+      STORAGE_ROOT: /data/uploads
+      API_HOST: 0.0.0.0
+      API_PORT: 8000
+      CORS_ORIGINS: http://localhost:${FRONT_HOST_PORT:-5173},http://127.0.0.1:${FRONT_HOST_PORT:-5173}
+      MAX_UPLOAD_BYTES: 10485760
+      MAX_IMAGE_PIXELS: 25000000
+    volumes:
+      - ./backend:/workspace
+      - backend-data:/data
+    ports:
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "uv", "run", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  front:
+    build:
+      context: ./front
+    working_dir: /workspace
+    command: ["sh", "-lc", "npm ci && npm run dev -- --host 0.0.0.0"]
+    environment:
+      VITE_API_BASE_URL: http://127.0.0.1:${BACKEND_HOST_PORT:-8000}/api/v1
+      VITE_API_PROXY_TARGET: http://backend:8000
+    volumes:
+      - ./front:/workspace
+      - front-node-modules:/workspace/node_modules
+    ports:
+      - "127.0.0.1:${FRONT_HOST_PORT:-5173}:5173"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173').then(r => { if (!r.ok) process.exit(1) })"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  front-e2e:
+    build:
+      context: ./front
+    profiles: ["test"]
+    working_dir: /workspace
+    command: ["sh", "-lc", "npm ci && npm run dev -- --host 0.0.0.0 --port 5174"]
+    environment:
+      VITE_API_BASE_URL: /api/v1
+      VITE_API_PROXY_TARGET: http://backend:8000
+    volumes:
+      - ./front:/workspace
+      - front-node-modules:/workspace/node_modules
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5174').then(r => { if (!r.ok) process.exit(1) })"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  e2e:
+    image: mcr.microsoft.com/playwright:v1.65.0-noble
+    profiles: ["test"]
+    working_dir: /workspace
+    command: npm run test:e2e
+    environment:
+      PLAYWRIGHT_BASE_URL: http://front-e2e:5174
+      API_BASE_URL: http://backend:8000/api/v1
+    volumes:
+      - ./front:/workspace
+      - front-node-modules:/workspace/node_modules
+      - ./artifacts/playwright:/workspace/artifacts
+    depends_on:
+      backend:
+        condition: service_healthy
+      front-e2e:
+        condition: service_healthy
+
+  lighthouse:
+    image: mcr.microsoft.com/playwright:v1.65.0-noble
+    profiles: ["test"]
+    working_dir: /workspace
+    command:
+      - sh
+      - -lc
+      - >-
+        export CHROME_PATH="$(node -p 'require("playwright").chromium.executablePath()')";
+        npm run lighthouse -- http://front-e2e:5174/provas
+        --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage"
+        --output=json --output-path=/workspace/artifacts/lighthouse.json
+    volumes:
+      - ./front:/workspace
+      - front-node-modules:/workspace/node_modules
+      - ./artifacts/playwright:/workspace/artifacts
+    depends_on:
+      backend:
+        condition: service_healthy
+      front-e2e:
+        condition: service_healthy
+
+  data-backup:
+    build:
+      context: ./backend
+    profiles: ["ops"]
+    working_dir: /workspace
+    command: ["python", "scripts/data_archive.py", "backup", "/backup/gabaritai-backup.zip"]
+    volumes:
+      - ./backend:/workspace
+      - backend-data:/data:ro
+      - ./backups:/backup
+
+  data-restore:
+    build:
+      context: ./backend
+    profiles: ["ops"]
+    working_dir: /workspace
+    command: ["python", "scripts/data_archive.py", "restore", "/backup/gabaritai-backup.zip"]
+    volumes:
+      - ./backend:/workspace
+      - backend-data:/data
+      - ./backups:/backup:ro
+
+volumes:
+  backend-data:
+  front-node-modules:
