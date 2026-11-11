@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 QualityStatus = Literal["PENDING", "APPROVED", "REJECTED"]
 QualityReason = Literal["BAD_ANGLE", "TOO_DARK", "CROPPED", "DAMAGED_OR_BLURRY"]
 GradingStatus = Literal["PENDING_AI", "NEEDS_REVIEW", "GRADED"]
+ResultStatus = Literal["GRADED", "NEEDS_REVIEW", "REJECTED"]
 ManualDecision = Literal[
     "A",
     "B",
@@ -210,6 +211,50 @@ class SubmissionPage(ApiModel):
     total: int
     limit: int
     offset: int
+
+
+class ExamResultsSummary(ApiModel):
+    total_submissions: int
+    graded_count: int
+    rejected_count: int
+    needs_review_count: int
+    average_grade: float | None
+    highest_grade: float | None
+    lowest_grade: float | None
+
+
+class ExamResultItem(ApiModel):
+    id: UUID
+    student_identifier: str
+    status: ResultStatus
+    final_grade: float | None
+    correct_count: int | None
+    total_questions: int
+    percentage: float | None
+
+
+class ExamResultsPage(ApiModel):
+    items: list[ExamResultItem]
+    total: int
+    limit: int
+    offset: int
+
+
+class ResultQuestion(ApiModel):
+    question_number: int
+    read_option: str | None
+    manual_override: str | None
+    effective_option: str | None
+    correct_option: str | None
+    is_correct: bool | None
+
+
+class SubmissionResultDetail(SubmissionSummary):
+    status: ResultStatus
+    correct_count: int | None
+    total_questions: int
+    percentage: float | None
+    questions: list[ResultQuestion]
 
 
 class BatchSubmissionItem(ApiModel):

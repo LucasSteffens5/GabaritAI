@@ -1,7 +1,7 @@
 # Painel de Resultados e Espelho de Correção por Aluno
 
 - **ID:** BACKEND-005
-- **Status:** rascunho
+- **Status:** em-revisao
 - **Responsável:** Backend
 - **Última atualização:** 2026-11-11
 - **Relacionadas:** [BACKEND-003](../003-batch-upload-quality-gate/spec.md) · [BACKEND-004](../004-grading-review/spec.md) · [FRONT-005](../../front/005-exam-results/spec.md)

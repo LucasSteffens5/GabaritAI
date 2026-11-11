@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest, fetchExams, resolveImageUrl, uploadBatch } from './client'
+import {
+  apiRequest,
+  fetchExamResults,
+  fetchExamResultsSummary,
+  fetchExams,
+  fetchSubmissionResultDetail,
+  resolveImageUrl,
+  uploadBatch,
+} from './client'
 
 describe('API client', () => {
   afterEach(() => {
@@ -16,6 +24,31 @@ describe('API client', () => {
 
     await expect(fetchExams(20, 0)).resolves.toEqual({ items: [], total: 0, limit: 20, offset: 0 })
     expect(fetchMock.mock.calls[0][0]).toContain('/exams?limit=20&offset=0')
+  })
+
+  it('requests result metrics, filtered pages, and a submission audit detail', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response('{}', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+
+    await fetchExamResultsSummary('exam-1', controller.signal)
+    await fetchExamResults('exam-1', {
+      limit: 20,
+      offset: 40,
+      status: 'NEEDS_REVIEW',
+      q: ' Ana ',
+    }, controller.signal)
+    await fetchSubmissionResultDetail('submission-1', controller.signal)
+
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      expect.stringContaining('/exams/exam-1/results-summary'),
+      expect.stringContaining('/exams/exam-1/results?limit=20&offset=40&status=NEEDS_REVIEW&q=+Ana+'),
+      expect.stringContaining('/submissions/submission-1/detail'),
+    ])
+    expect(fetchMock.mock.calls.every(([, init]) => init.signal instanceof AbortSignal)).toBe(true)
   })
 
   it('resolves stored image URLs against the API origin and base path', () => {

@@ -1,7 +1,7 @@
 # Painel de Resultados e Espelho de Correção por Aluno
 
 - **ID:** FRONT-005
-- **Status:** rascunho
+- **Status:** em-revisao
 - **Responsável:** Front
 - **Última atualização:** 2026-11-11
 - **Relacionadas:** [FRONT-003](../003-batch-upload-quality-gate/spec.md) · [FRONT-004](../004-grading-review/spec.md) · [BACKEND-005](../../backend/005-exam-results/spec.md)
