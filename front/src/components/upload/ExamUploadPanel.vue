@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import {
   deleteSubmission,
+  fetchReviewQueue,
   fetchSubmissions,
+  gradeBatch,
   replaceSubmissionImage,
   resolveImageUrl,
   uploadBatch,
   type ApiClientError,
+  type GradeBatchResult,
+  type ReviewQueue,
   type SubmissionSummary,
   type UploadProgress,
 } from '../../api/client'
@@ -38,6 +43,7 @@ const zoomTrigger = ref<HTMLButtonElement | null>(null)
 const deleteTrigger = ref<HTMLButtonElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const listKey = computed(() => ['submissions', props.examId] as const)
+const queueKey = computed(() => ['review-queue', props.examId] as const)
 
 const submissions = useInfiniteQuery({
   queryKey: listKey,
@@ -49,9 +55,27 @@ const submissions = useInfiniteQuery({
   },
 })
 const allSubmissions = computed(() => submissions.data.value?.pages.flatMap((page) => page.items) ?? [])
+const reviewQueue = useQuery<ReviewQueue, ApiClientError>({
+  queryKey: queueKey,
+  queryFn: ({ signal }) => fetchReviewQueue(props.examId, signal),
+})
 const approved = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'APPROVED'))
 const rejected = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'REJECTED'))
 const awaiting = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'PENDING'))
+const gradingMutation = useMutation<GradeBatchResult, ApiClientError>({
+  mutationFn: () => gradeBatch(props.examId),
+  onSuccess: async (result) => {
+    liveMessage.value = result.processed_count === 0
+      ? 'Não havia fotos aprovadas aguardando correção.'
+      : result.pending_question_count === 0
+        ? 'Correção concluída sem questões pendentes.'
+        : `Correção concluída. ${result.pending_question_count} questões aguardam revisão.`
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: listKey.value }),
+      queryClient.invalidateQueries({ queryKey: queueKey.value }),
+    ])
+  },
+})
 const uploadMutation = useMutation({
   mutationFn: ({ entries, signal }: { entries: PendingPhoto[]; signal: AbortSignal }) => uploadBatch(
     props.examId,
@@ -126,6 +150,14 @@ const deleteMutation = useMutation({
 function errorMessage(error: ApiClientError): string {
   if (error.kind === 'http') return error.body?.message ?? 'Não foi possível concluir a operação.'
   return error.message
+}
+
+function gradeErrorMessage(): string {
+  const error = gradingMutation.error.value
+  if (!error) return ''
+  return error.kind === 'http'
+    ? error.body?.message ?? 'Não foi possível iniciar a correção.'
+    : error.message
 }
 
 function addFiles(files: FileList | readonly File[]) {
@@ -375,6 +407,69 @@ onBeforeUnmount(() => {
       </button>
     </div>
   </section>
+
+  <section
+    class="grading-actions"
+    aria-label="Correção automática"
+  >
+    <button
+      type="button"
+      class="button-primary"
+      :disabled="gradingMutation.isPending.value"
+      @click="gradingMutation.mutate()"
+    >
+      {{ gradingMutation.isPending.value ? 'Corrigindo fotos…' : 'Corrigir fotos aprovadas' }}
+    </button>
+    <p
+      v-if="gradingMutation.isPending.value"
+      role="status"
+    >
+      Corrigindo fotos…
+    </p>
+    <p
+      v-if="gradingMutation.isError.value"
+      role="alert"
+      class="form-error"
+    >
+      {{ gradeErrorMessage() }}
+    </p>
+  </section>
+
+  <section
+    v-if="reviewQueue.data.value?.pending_question_count"
+    class="review-alert"
+    aria-labelledby="review-alert-heading"
+  >
+    <div>
+      <h2 id="review-alert-heading">
+        Revisão humana pendente
+      </h2>
+      <p>
+        {{ reviewQueue.data.value.pending_submission_count }} folhas de resposta e
+        {{ reviewQueue.data.value.pending_question_count }} questões aguardam revisão.
+      </p>
+    </div>
+    <RouterLink
+      class="review-alert-link"
+      :to="`/revisao?examId=${examId}`"
+    >
+      Revisar pendências
+    </RouterLink>
+  </section>
+  <p
+    v-else-if="reviewQueue.isError.value"
+    role="alert"
+    class="refresh-error"
+  >
+    Não foi possível consultar a fila de revisão.
+    <button
+      type="button"
+      class="text-button"
+      @click="reviewQueue.refetch()"
+    >
+      Tentar novamente
+    </button>
+  </p>
 
   <section
     class="triage-section"

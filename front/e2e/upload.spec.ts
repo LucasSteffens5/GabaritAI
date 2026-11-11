@@ -14,6 +14,25 @@ async function makePng(page: import('@playwright/test').Page): Promise<Buffer> {
   return Buffer.from(base64, 'base64')
 }
 
+async function makeReviewScan(page: import('@playwright/test').Page): Promise<Buffer> {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1200
+    canvas.height = 1600
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Canvas is unavailable')
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.fillStyle = '#1d1d1f'
+    context.font = '48px sans-serif'
+    for (let question = 1; question <= 10; question += 1) {
+      context.fillText(`Questão ${question}`, 80, question * 140)
+    }
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  return Buffer.from(base64, 'base64')
+}
+
 test('uploads a mixed batch, replaces a rejected photo, and removes another', async ({ page, request }) => {
   const api = process.env.API_BASE_URL
   const created = await request.post(`${api}/exams`, {
@@ -130,4 +149,66 @@ test('keeps a batch selected and refreshes the list after a lost response', asyn
   await expect(page.getByRole('region', { name: 'Prontas para Correção' })).toContainText('Aluno E')
   await expect(page.getByRole('button', { name: 'Enviar lote' })).toBeEnabled()
   expect(serverAcceptedRequest).toBe(1)
+})
+
+test('grades approved scans and resolves the complete manual review queue', async ({ page, request }) => {
+  const api = process.env.API_BASE_URL
+  const created = await request.post(`${api}/exams`, {
+    data: { title: `Revisão E2E ${Date.now()}`, total_questions: 10 },
+  })
+  expect(created.status()).toBe(201)
+  const exam = await created.json() as { id: string }
+  const questions = Array.from({ length: 10 }, (_, index) => ({
+    question_number: index + 1,
+    options_count: 4,
+    answer_key: 'B',
+  }))
+  expect((await request.put(`${api}/exams/${exam.id}/answer-key`, { data: { questions } })).status()).toBe(200)
+  expect((await request.post(`${api}/exams/${exam.id}/publish`)).status()).toBe(200)
+  const png = await makeReviewScan(page)
+  const upload = await request.post(`${api}/exams/${exam.id}/submissions/batch`, {
+    multipart: {
+      images: { name: 'review-scan.png', mimeType: 'image/png', buffer: png },
+      student_identifiers: 'Aluno revisão',
+    },
+  })
+  expect(upload.status()).toBe(200)
+  const submissionId = (await upload.json()).items[0].submission.id as string
+
+  await page.goto(`/upload?examId=${exam.id}`)
+  await page.getByRole('button', { name: 'Corrigir fotos aprovadas' }).click()
+  await expect(page.getByRole('region', { name: 'Revisão humana pendente' })).toContainText('2 questões')
+  await page.getByRole('link', { name: 'Revisar pendências' }).click()
+  await expect(page).toHaveURL(new RegExp(`/revisao\\?examId=${exam.id}`))
+  await expect(page.getByRole('heading', { name: /Questão/ })).toBeVisible()
+  const viewport = page.getByLabel(/Foto\. Use as setas/)
+  await expect(viewport.locator('img')).toBeVisible()
+  await page.getByRole('button', { name: 'Ampliar foto' }).click()
+  const initialTransform = await viewport.locator('img').getAttribute('style')
+  await viewport.focus()
+  await page.keyboard.press('ArrowDown')
+  const pannedTransform = await viewport.locator('img').getAttribute('style')
+  expect(pannedTransform).not.toBe(initialTransform)
+  await page.getByRole('button', { name: 'Restaurar enquadramento' }).click()
+
+  await page.setViewportSize({ width: 320, height: 900 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
+  await page.setViewportSize({ width: 833, height: 900 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
+  await page.setViewportSize({ width: 834, height: 900 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
+
+  await page.getByRole('button', { name: 'A', exact: true }).click()
+  await page.getByRole('button', { name: 'A', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Revisão concluída' })).toBeVisible()
+  const submission = await request.get(`${api}/submissions/${submissionId}`)
+  expect(submission.status()).toBe(200)
+  const detail = await submission.json() as {
+    grading_status: string
+    final_grade: number
+    answers: { manual_override: string | null; is_uncertain: boolean }[]
+  }
+  expect(detail.grading_status).toBe('GRADED')
+  expect(detail.final_grade).toBe(7)
+  expect(detail.answers.filter((answer) => answer.is_uncertain && answer.manual_override).length).toBe(2)
 })

@@ -7,6 +7,36 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 QualityStatus = Literal["PENDING", "APPROVED", "REJECTED"]
 QualityReason = Literal["BAD_ANGLE", "TOO_DARK", "CROPPED", "DAMAGED_OR_BLURRY"]
 GradingStatus = Literal["PENDING_AI", "NEEDS_REVIEW", "GRADED"]
+ManualDecision = Literal[
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
+    "I",
+    "J",
+    "K",
+    "L",
+    "M",
+    "N",
+    "O",
+    "P",
+    "Q",
+    "R",
+    "S",
+    "T",
+    "U",
+    "V",
+    "W",
+    "X",
+    "Y",
+    "Z",
+    "BLANK",
+    "ANNULLED",
+]
 
 
 class ApiModel(BaseModel):
@@ -114,6 +144,7 @@ class SubmissionSummary(ApiModel):
     quality_gate_status: QualityStatus
     quality_failure_reasons: list[QualityReason]
     grading_status: GradingStatus
+    final_grade: float | None
     created_at: datetime
     updated_at: datetime
 
@@ -132,6 +163,46 @@ class SubmissionAnswerRead(ApiModel):
 
 class SubmissionDetail(SubmissionSummary):
     answers: list[SubmissionAnswerRead]
+
+
+class GradeBatchResult(ApiModel):
+    processed_count: int
+    graded_count: int
+    needs_review_count: int
+    pending_submission_count: int
+    pending_question_count: int
+
+
+class ReviewQuestion(ApiModel):
+    question_number: int
+    valid_options: list[str]
+    read_option: str | None
+    confidence: float | None
+    uncertainty_reason: str
+
+
+class ReviewQueueItem(ApiModel):
+    submission_id: UUID
+    student_identifier: str
+    image_url: str
+    questions: list[ReviewQuestion]
+
+
+class ReviewQueue(ApiModel):
+    pending_submission_count: int
+    pending_question_count: int
+    items: list[ReviewQueueItem]
+
+
+class ResolveAnswer(ApiModel):
+    decision: ManualDecision
+
+
+class GradingResult(ApiModel):
+    question_number: int
+    read_option: str
+    confidence: float
+    uncertainty_reason: str | None
 
 
 class SubmissionPage(ApiModel):

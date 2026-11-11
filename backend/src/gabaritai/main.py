@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, File, Form, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Path, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
@@ -16,6 +16,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from gabaritai.config import Settings, get_settings
 from gabaritai.database import SessionLocal, engine, get_session
+from gabaritai.grading import GradingEngineService, StubGradingEngine
 from gabaritai.models import Exam, Submission
 from gabaritai.schemas import (
     AnswerKeyReplace,
@@ -27,7 +28,10 @@ from gabaritai.schemas import (
     ExamCreate,
     ExamDetail,
     ExamPage,
+    GradeBatchResult,
     QuestionsReplace,
+    ResolveAnswer,
+    ReviewQueue,
     SubmissionDetail,
     SubmissionPage,
     SubmissionSummary,
@@ -188,6 +192,10 @@ def exam_detail(exam: Exam) -> ExamDetail:
     return ExamDetail.model_validate(exam)
 
 
+def get_grading_service() -> GradingEngineService:
+    return GradingEngineService(StubGradingEngine())
+
+
 @app.post("/api/v1/exams", response_model=ExamDetail, status_code=201)
 def create_exam(
     payload: ExamCreate, response: Response, session: Session = Depends(get_session)
@@ -296,6 +304,7 @@ async def submission_create(
         quality_gate_status=submission.quality_gate_status,
         quality_failure_reasons=submission.quality_failure_reasons,
         grading_status=submission.grading_status,
+        final_grade=submission.final_grade,
         created_at=submission.created_at,
         updated_at=submission.updated_at,
         answers=[],
@@ -322,6 +331,7 @@ def submission_summary(item: Submission) -> SubmissionSummary:
         quality_gate_status=item.quality_gate_status,
         quality_failure_reasons=item.quality_failure_reasons,
         grading_status=item.grading_status,
+        final_grade=item.final_grade,
         created_at=item.created_at,
         updated_at=item.updated_at,
     )
@@ -487,10 +497,45 @@ def submission_by_id(
         quality_gate_status=item.quality_gate_status,
         quality_failure_reasons=item.quality_failure_reasons,
         grading_status=item.grading_status,
+        final_grade=item.final_grade,
         created_at=item.created_at,
         updated_at=item.updated_at,
         answers=item.answers,
     )
+
+
+@app.post("/api/v1/exams/{exam_id}/grade-batch", response_model=GradeBatchResult)
+def grade_batch(
+    exam_id: UUID,
+    session: Session = Depends(get_session),
+    grading: GradingEngineService = Depends(get_grading_service),
+) -> GradeBatchResult:
+    counts = grading.grade_batch(session, str(exam_id))
+    return GradeBatchResult(**counts.__dict__)
+
+
+@app.get("/api/v1/exams/{exam_id}/review-queue", response_model=ReviewQueue)
+def review_queue(
+    exam_id: UUID,
+    session: Session = Depends(get_session),
+    grading: GradingEngineService = Depends(get_grading_service),
+) -> ReviewQueue:
+    return grading.review_queue(session, str(exam_id))
+
+
+@app.patch(
+    "/api/v1/submissions/{submission_id}/answers/{question_number}/resolve",
+    response_model=SubmissionDetail,
+)
+def answer_resolve(
+    submission_id: UUID,
+    payload: ResolveAnswer,
+    question_number: int = Path(ge=1),
+    session: Session = Depends(get_session),
+    grading: GradingEngineService = Depends(get_grading_service),
+) -> SubmissionDetail:
+    item = grading.resolve(session, str(submission_id), question_number, payload.decision)
+    return SubmissionDetail(**submission_summary(item).model_dump(), answers=item.answers)
 
 
 @app.get("/api/v1/submissions/{submission_id}/image")

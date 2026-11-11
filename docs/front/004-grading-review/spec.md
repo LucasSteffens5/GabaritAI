@@ -1,7 +1,7 @@
 # Pipeline Stub de Correção e Revisão Manual de Incertezas
 
 - **ID:** FRONT-004
-- **Status:** rascunho
+- **Status:** em revisão
 - **Responsável:** Front
 - **Última atualização:** 2026-11-11
 - **Relacionadas:** [FRONT-001](../001-foundation/spec.md) · [FRONT-002](../002-exam-management/spec.md) · [FRONT-003](../003-batch-upload-quality-gate/spec.md) · [BACKEND-004](../../backend/004-grading-review/spec.md)

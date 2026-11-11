@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -8,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     UniqueConstraint,
 )
@@ -80,6 +82,10 @@ class Submission(Base):
             name="ck_submission_grading_status",
         ),
         CheckConstraint(
+            "final_grade IS NULL OR final_grade BETWEEN 0 AND 10",
+            name="ck_submission_final_grade_range",
+        ),
+        CheckConstraint(
             "json_valid(quality_failure_reasons) AND json_type(quality_failure_reasons) = 'array'",
             name="ck_submission_quality_reasons_json",
         ),
@@ -101,6 +107,7 @@ class Submission(Base):
     quality_gate_status: Mapped[str] = mapped_column(String(16), default="PENDING", nullable=False)
     quality_failure_reasons: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     grading_status: Mapped[str] = mapped_column(String(16), default="PENDING_AI", nullable=False)
+    final_grade: Mapped[Decimal | None] = mapped_column(Numeric(4, 2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
@@ -141,6 +148,6 @@ class SubmissionAnswer(Base):
     confidence: Mapped[float | None] = mapped_column(nullable=True)
     is_uncertain: Mapped[bool] = mapped_column(default=True, nullable=False)
     uncertainty_reason: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    manual_override: Mapped[str | None] = mapped_column(String(1), nullable=True)
+    manual_override: Mapped[str | None] = mapped_column(String(8), nullable=True)
     is_correct: Mapped[bool | None] = mapped_column(nullable=True)
     submission: Mapped[Submission] = relationship(back_populates="answers")
