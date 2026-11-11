@@ -1,0 +1,640 @@
+<script setup lang="ts">
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import {
+  deleteSubmission,
+  fetchSubmissions,
+  replaceSubmissionImage,
+  resolveImageUrl,
+  uploadBatch,
+  type ApiClientError,
+  type SubmissionSummary,
+  type UploadProgress,
+} from '../../api/client'
+
+interface PendingPhoto {
+  id: number
+  file: File
+  previewUrl: string
+  studentIdentifier: string
+  error: string
+}
+
+const props = defineProps<{ examId: string }>()
+const queryClient = useQueryClient()
+const pendingPhotos = ref<PendingPhoto[]>([])
+const nextPhotoId = ref(1)
+const progress = ref<UploadProgress | null>(null)
+const liveMessage = ref('')
+const uploadError = ref('')
+const uploadUncertain = ref(false)
+const replacementErrors = ref<Record<string, string>>({})
+const isDragging = ref(false)
+const zoomedSubmission = ref<SubmissionSummary | null>(null)
+const deleteTarget = ref<SubmissionSummary | null>(null)
+const zoomDialog = ref<HTMLDialogElement | null>(null)
+const deleteDialog = ref<HTMLDialogElement | null>(null)
+const zoomTrigger = ref<HTMLButtonElement | null>(null)
+const deleteTrigger = ref<HTMLButtonElement | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
+const listKey = computed(() => ['submissions', props.examId] as const)
+
+const submissions = useInfiniteQuery({
+  queryKey: listKey,
+  initialPageParam: 0,
+  queryFn: ({ pageParam, signal }) => fetchSubmissions(props.examId, pageParam, signal),
+  getNextPageParam: (lastPage) => {
+    const nextOffset = lastPage.offset + lastPage.limit
+    return nextOffset < lastPage.total ? nextOffset : undefined
+  },
+})
+const allSubmissions = computed(() => submissions.data.value?.pages.flatMap((page) => page.items) ?? [])
+const approved = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'APPROVED'))
+const rejected = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'REJECTED'))
+const awaiting = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'PENDING'))
+const uploadMutation = useMutation({
+  mutationFn: ({ entries, signal }: { entries: PendingPhoto[]; signal: AbortSignal }) => uploadBatch(
+    props.examId,
+    entries.map(({ file, studentIdentifier }) => ({ image: file, studentIdentifier })),
+    (value) => { progress.value = value },
+    signal,
+  ),
+  onSuccess: (result, variables) => {
+    const savedIndexes = new Set(result.items.map((item) => item.index))
+    const errors = new Map(result.errors.map((item) => [item.index, item.message]))
+    pendingPhotos.value = pendingPhotos.value.flatMap((photo) => {
+      const index = variables.entries.findIndex((entry) => entry.id === photo.id)
+      if (index < 0) return [photo]
+      if (savedIndexes.has(index)) {
+        URL.revokeObjectURL(photo.previewUrl)
+        return []
+      }
+      return [{ ...photo, error: errors.get(index) ?? 'Não foi possível salvar esta foto.' }]
+    })
+    uploadError.value = ''
+    uploadUncertain.value = false
+    liveMessage.value = `${result.items.length} fotos salvas. ${result.errors.length} fotos precisam de atenção.`
+    progress.value = null
+    void queryClient.invalidateQueries({ queryKey: listKey.value })
+  },
+  onError: (error: ApiClientError) => {
+    uploadError.value = errorMessage(error)
+    uploadUncertain.value = error.kind === 'network' || error.kind === 'timeout' || error.kind === 'invalid-response'
+    progress.value = null
+  },
+})
+const replaceMutation = useMutation({
+  mutationFn: ({ item, file, signal }: {
+    item: SubmissionSummary
+    file: File
+    signal: AbortSignal
+  }) => replaceSubmissionImage(
+    item.id,
+    file,
+    (value) => { progress.value = value },
+    signal,
+  ),
+  onMutate: ({ item }) => {
+    delete replacementErrors.value[item.id]
+  },
+  onSuccess: (_, variables) => {
+    progress.value = null
+    delete replacementErrors.value[variables.item.id]
+    liveMessage.value = 'Foto substituída.'
+    void queryClient.invalidateQueries({ queryKey: listKey.value })
+  },
+  onError: (error: ApiClientError, variables) => {
+    progress.value = null
+    replacementErrors.value[variables.item.id] = errorMessage(error)
+  },
+})
+const deleteMutation = useMutation({
+  mutationFn: (item: SubmissionSummary) => deleteSubmission(item.id),
+  onSuccess: async () => {
+    deleteDialog.value?.close()
+    deleteTarget.value = null
+    await queryClient.invalidateQueries({ queryKey: listKey.value })
+    await nextTick()
+    document.getElementById('rejected-heading')?.focus()
+    liveMessage.value = 'Envio excluído do lote.'
+  },
+  onError: (error: ApiClientError) => {
+    liveMessage.value = errorMessage(error)
+  },
+})
+
+function errorMessage(error: ApiClientError): string {
+  if (error.kind === 'http') return error.body?.message ?? 'Não foi possível concluir a operação.'
+  return error.message
+}
+
+function addFiles(files: FileList | readonly File[]) {
+  const added = Array.from(files).map((file) => ({
+    id: nextPhotoId.value++,
+    file,
+    previewUrl: URL.createObjectURL(file),
+    studentIdentifier: '',
+    error: '',
+  }))
+  if (pendingPhotos.value.length + added.length > 20) {
+    for (const photo of added) URL.revokeObjectURL(photo.previewUrl)
+    uploadError.value = 'O lote aceita até 20 fotos.'
+    return
+  }
+  const totalBytes = [...pendingPhotos.value, ...added].reduce((total, photo) => total + photo.file.size, 0)
+  if (totalBytes > 50 * 1024 * 1024) {
+    for (const photo of added) URL.revokeObjectURL(photo.previewUrl)
+    uploadError.value = 'O lote aceita até 50 MiB de imagens.'
+    return
+  }
+  uploadError.value = ''
+  pendingPhotos.value = [...pendingPhotos.value, ...added]
+}
+
+function removePhoto(photo: PendingPhoto) {
+  URL.revokeObjectURL(photo.previewUrl)
+  pendingPhotos.value = pendingPhotos.value.filter((item) => item.id !== photo.id)
+}
+
+function openPicker() {
+  fileInput.value?.click()
+}
+
+function onFileSelection(event: Event) {
+  const input = event.target as HTMLInputElement
+  if (input.files) addFiles(input.files)
+  input.value = ''
+}
+
+function onDrop(event: DragEvent) {
+  isDragging.value = false
+  if (event.dataTransfer?.files) addFiles(event.dataTransfer.files)
+}
+
+function submitBatch() {
+  if (uploadMutation.isPending.value || !pendingPhotos.value.length) return
+  if (pendingPhotos.value.some((photo) => !photo.studentIdentifier.trim())) {
+    uploadError.value = 'Informe o identificador de cada aluno.'
+    return
+  }
+  uploadError.value = ''
+  uploadMutation.mutate({ entries: [...pendingPhotos.value], signal: new AbortController().signal })
+}
+
+function updateIdentifier(photoId: number, value: string) {
+  const photo = pendingPhotos.value.find((item) => item.id === photoId)
+  if (photo) photo.studentIdentifier = value
+}
+
+function setReplacement(item: SubmissionSummary, event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  replaceMutation.mutate({ item, file, signal: new AbortController().signal })
+}
+
+function openZoom(item: SubmissionSummary, event: Event) {
+  zoomedSubmission.value = item
+  zoomTrigger.value = event.currentTarget as HTMLButtonElement
+  void nextTick(() => zoomDialog.value?.showModal())
+}
+
+function closeZoom() {
+  zoomedSubmission.value = null
+  void nextTick(() => zoomTrigger.value?.focus())
+}
+
+function openDelete(item: SubmissionSummary, event: Event) {
+  deleteTarget.value = item
+  deleteTrigger.value = event.currentTarget as HTMLButtonElement
+  void nextTick(() => deleteDialog.value?.showModal())
+}
+
+function closeDelete() {
+  deleteTarget.value = null
+  void nextTick(() => deleteTrigger.value?.focus())
+}
+
+function confirmDelete() {
+  if (deleteTarget.value) deleteMutation.mutate(deleteTarget.value)
+}
+
+function imageUrl(item: SubmissionSummary): string {
+  const url = new URL(resolveImageUrl(item.image_url))
+  url.searchParams.set('updated', item.updated_at ?? item.created_at ?? item.id)
+  return url.toString()
+}
+
+function reasonLabel(reason: string): string {
+  const labels: Record<string, string> = {
+    BAD_ANGLE: 'Ângulo ruim',
+    TOO_DARK: 'Muito escura',
+    CROPPED: 'Cortada',
+    DAMAGED_OR_BLURRY: 'Danificada ou borrada',
+  }
+  return labels[reason] ?? reason
+}
+
+onBeforeUnmount(() => {
+  for (const photo of pendingPhotos.value) URL.revokeObjectURL(photo.previewUrl)
+})
+</script>
+<template>
+  <section
+    class="content-section upload-preparation"
+    aria-labelledby="upload-heading"
+  >
+    <div class="section-heading">
+      <h2 id="upload-heading">
+        Fotos do lote
+      </h2>
+      <span class="muted-copy">JPEG ou PNG · até 10 MiB e 25 MP por foto · até 20 fotos</span>
+    </div>
+    <div
+      class="upload-dropzone"
+      :class="{ 'is-dragging': isDragging }"
+      @dragenter.prevent="isDragging = true"
+      @dragover.prevent="isDragging = true"
+      @dragleave.prevent="isDragging = false"
+      @drop.prevent="onDrop"
+    >
+      <p>Arraste as fotos para esta área</p>
+      <button
+        type="button"
+        class="button-secondary"
+        @click="openPicker"
+      >
+        Selecionar fotos
+      </button>
+      <input
+        ref="fileInput"
+        class="sr-only"
+        type="file"
+        accept="image/jpeg,image/png"
+        multiple
+        aria-label="Selecionar fotos"
+        @change="onFileSelection"
+      >
+      <p class="muted-copy">
+        O lote aceita até 50 MiB no total.
+      </p>
+    </div>
+
+    <ul
+      v-if="pendingPhotos.length"
+      class="pending-photo-list"
+    >
+      <li
+        v-for="photo in pendingPhotos"
+        :key="photo.id"
+        class="pending-photo"
+      >
+        <img
+          :src="photo.previewUrl"
+          :alt="`Prévia de ${photo.file.name}`"
+        >
+        <div class="pending-photo-fields">
+          <label class="form-field">
+            Identificador do aluno
+            <input
+              :value="photo.studentIdentifier"
+              required
+              maxlength="200"
+              autocomplete="off"
+              :aria-label="`Identificador do aluno para ${photo.file.name}`"
+              @input="updateIdentifier(photo.id, ($event.target as HTMLInputElement).value)"
+            >
+          </label>
+          <p
+            v-if="photo.error"
+            role="alert"
+          >
+            {{ photo.error }}
+          </p>
+        </div>
+        <button
+          type="button"
+          class="text-button"
+          :aria-label="`Remover ${photo.file.name} da seleção`"
+          :disabled="uploadMutation.isPending.value"
+          @click="removePhoto(photo)"
+        >
+          Remover
+        </button>
+      </li>
+    </ul>
+
+    <div class="upload-actions">
+      <button
+        type="button"
+        class="button-primary"
+        :disabled="!pendingPhotos.length || uploadMutation.isPending.value"
+        @click="submitBatch"
+      >
+        {{ uploadMutation.isPending.value ? 'Enviando lote' : 'Enviar lote' }}
+      </button>
+      <p
+        v-if="progress?.phase === 'uploading'"
+        role="status"
+        aria-live="polite"
+      >
+        <template v-if="progress.percent === null">
+          Enviando fotos…
+        </template>
+        <template v-else>
+          Enviando fotos… {{ progress.percent }}%
+        </template>
+      </p>
+      <p
+        v-else-if="progress?.phase === 'validating'"
+        role="status"
+        aria-live="polite"
+      >
+        Validando imagens…
+      </p>
+    </div>
+    <p
+      v-if="uploadError"
+      role="alert"
+      class="form-error"
+    >
+      {{ uploadError }}
+    </p>
+    <div
+      v-if="uploadUncertain"
+      class="refresh-error"
+    >
+      <p>O servidor pode ter recebido as fotos. Atualize a lista antes de tentar novamente.</p>
+      <button
+        type="button"
+        class="button-secondary"
+        @click="submissions.refetch()"
+      >
+        Atualizar lista
+      </button>
+    </div>
+  </section>
+
+  <section
+    class="triage-section"
+    aria-labelledby="approved-heading"
+  >
+    <div class="section-heading">
+      <h2
+        id="approved-heading"
+        tabindex="-1"
+      >
+        Prontas para Correção
+      </h2>
+      <span class="muted-copy">{{ approved.length }} carregadas</span>
+    </div>
+    <p
+      v-if="submissions.isPending.value"
+      role="status"
+    >
+      Carregando envios…
+    </p>
+    <div
+      v-else-if="submissions.isError.value"
+      class="refresh-error"
+      role="alert"
+    >
+      <p>Não foi possível carregar os envios desta prova.</p>
+      <button
+        type="button"
+        class="button-secondary"
+        @click="submissions.refetch()"
+      >
+        Tentar novamente
+      </button>
+    </div>
+    <p
+      v-else-if="!approved.length"
+      class="muted-copy"
+    >
+      Nenhuma foto aprovada carregada.
+    </p>
+    <div
+      v-else
+      class="submission-grid"
+    >
+      <article
+        v-for="item in approved"
+        :key="item.id"
+        class="submission-card"
+      >
+        <img
+          :src="imageUrl(item)"
+          :alt="`Foto enviada por ${item.student_identifier}`"
+          loading="lazy"
+        >
+        <p class="student-identifier">
+          {{ item.student_identifier }}
+        </p>
+        <p class="submission-status">
+          Pronta para correção
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section
+    class="triage-section"
+    aria-labelledby="rejected-heading"
+  >
+    <div class="section-heading">
+      <h2
+        id="rejected-heading"
+        tabindex="-1"
+      >
+        Reprovadas no Quality Gate
+      </h2>
+      <span class="muted-copy">{{ rejected.length }} carregadas</span>
+    </div>
+    <p
+      v-if="!submissions.isPending.value && !rejected.length"
+      class="muted-copy"
+    >
+      Nenhuma foto reprovada carregada.
+    </p>
+    <div
+      v-else
+      class="submission-grid"
+    >
+      <article
+        v-for="item in rejected"
+        :key="item.id"
+        class="submission-card"
+      >
+        <img
+          :src="imageUrl(item)"
+          :alt="`Foto enviada por ${item.student_identifier}`"
+          loading="lazy"
+        >
+        <p class="student-identifier">
+          {{ item.student_identifier }}
+        </p>
+        <ul
+          class="quality-reasons"
+          :aria-label="`Motivos da reprovação de ${item.student_identifier}`"
+        >
+          <li
+            v-for="reason in item.quality_failure_reasons"
+            :key="reason"
+          >
+            {{ reasonLabel(reason) }}
+          </li>
+        </ul>
+        <p
+          v-if="replacementErrors[item.id]"
+          role="alert"
+          class="form-error"
+        >
+          {{ replacementErrors[item.id] }}
+        </p>
+        <div class="submission-actions">
+          <button
+            type="button"
+            class="button-secondary"
+            @click="openZoom(item, $event)"
+          >
+            Ampliar foto
+          </button>
+          <label class="button-secondary replacement-button">
+            Reenviar foto
+            <input
+              type="file"
+              accept="image/jpeg,image/png"
+              :aria-label="`Reenviar foto de ${item.student_identifier}`"
+              :disabled="replaceMutation.isPending.value"
+              @change="setReplacement(item, $event)"
+            >
+          </label>
+          <button
+            type="button"
+            class="text-button"
+            @click="openDelete(item, $event)"
+          >
+            Excluir
+          </button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section
+    v-if="awaiting.length"
+    class="triage-section"
+    aria-labelledby="awaiting-heading"
+  >
+    <div class="section-heading">
+      <h2 id="awaiting-heading">
+        Aguardando avaliação
+      </h2>
+      <span class="muted-copy">{{ awaiting.length }} carregadas</span>
+    </div>
+    <div class="submission-grid">
+      <article
+        v-for="item in awaiting"
+        :key="item.id"
+        class="submission-card"
+      >
+        <img
+          :src="imageUrl(item)"
+          :alt="`Foto enviada por ${item.student_identifier}`"
+          loading="lazy"
+        >
+        <p class="student-identifier">
+          {{ item.student_identifier }}
+        </p>
+        <p class="submission-status">
+          Aguardando avaliação
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <p
+    v-if="submissions.hasNextPage.value"
+    class="load-more"
+  >
+    <button
+      type="button"
+      class="button-secondary"
+      :disabled="submissions.isFetchingNextPage.value"
+      @click="submissions.fetchNextPage()"
+    >
+      {{ submissions.isFetchingNextPage.value ? 'Carregando envios' : 'Carregar mais' }}
+    </button>
+  </p>
+  <p
+    class="sr-only"
+    role="status"
+    aria-live="polite"
+  >
+    {{ liveMessage }}
+  </p>
+
+  <dialog
+    ref="zoomDialog"
+    class="image-dialog"
+    aria-labelledby="zoom-title"
+    @close="closeZoom"
+  >
+    <div class="dialog-heading">
+      <h2 id="zoom-title">
+        Foto de {{ zoomedSubmission?.student_identifier }}
+      </h2>
+      <button
+        type="button"
+        class="button-icon-close"
+        aria-label="Fechar foto ampliada"
+        @click="zoomDialog?.close()"
+      >
+        ×
+      </button>
+    </div>
+    <img
+      v-if="zoomedSubmission"
+      :src="imageUrl(zoomedSubmission)"
+      :alt="`Foto enviada por ${zoomedSubmission.student_identifier}`"
+    >
+  </dialog>
+
+  <dialog
+    ref="deleteDialog"
+    class="confirm-dialog"
+    aria-labelledby="delete-title"
+    @close="closeDelete"
+  >
+    <h2 id="delete-title">
+      Excluir envio?
+    </h2>
+    <p>A foto de {{ deleteTarget?.student_identifier }} será removida do lote.</p>
+    <p
+      v-if="deleteMutation.isError.value"
+      role="alert"
+      class="form-error"
+    >
+      {{ liveMessage }}
+    </p>
+    <div class="dialog-actions">
+      <button
+        type="button"
+        class="button-secondary"
+        @click="deleteDialog?.close()"
+      >
+        Cancelar
+      </button>
+      <button
+        type="button"
+        class="button-primary"
+        :disabled="deleteMutation.isPending.value"
+        @click="confirmDelete"
+      >
+        {{ deleteMutation.isPending.value ? 'Excluindo' : 'Confirmar exclusão' }}
+      </button>
+    </div>
+  </dialog>
+</template>

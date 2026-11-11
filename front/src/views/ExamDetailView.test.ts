@@ -35,7 +35,7 @@ describe('ExamDetailView', () => {
     vi.stubGlobal('fetch', fetchMock)
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/provas/:id', component: ExamDetailView }],
+      routes: [{ path: '/provas/:id', component: ExamDetailView }, { path: '/upload', component: { template: '<div />' } }],
     })
     await router.push('/provas/exam-1')
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -79,7 +79,7 @@ describe('ExamDetailView', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(answeredExam)))
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/provas/:id', component: ExamDetailView }],
+      routes: [{ path: '/provas/:id', component: ExamDetailView }, { path: '/upload', component: { template: '<div />' } }],
     })
     await router.push('/provas/exam-1')
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -123,7 +123,7 @@ describe('ExamDetailView', () => {
     vi.stubGlobal('fetch', fetchMock)
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/provas/:id', component: ExamDetailView }],
+      routes: [{ path: '/provas/:id', component: ExamDetailView }, { path: '/upload', component: { template: '<div />' } }],
     })
     await router.push('/provas/exam-1')
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -154,7 +154,7 @@ describe('ExamDetailView', () => {
     vi.stubGlobal('fetch', fetchMock)
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/provas/:id', component: ExamDetailView }],
+      routes: [{ path: '/provas/:id', component: ExamDetailView }, { path: '/upload', component: { template: '<div />' } }],
     })
     await router.push('/provas/exam-1')
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -196,7 +196,7 @@ describe('ExamDetailView', () => {
     vi.stubGlobal('fetch', fetchMock)
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/provas/:id', component: ExamDetailView }],
+      routes: [{ path: '/provas/:id', component: ExamDetailView }, { path: '/upload', component: { template: '<div />' } }],
     })
     await router.push('/provas/exam-1')
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import {
   fetchExam,
   publishExam,
@@ -188,6 +188,13 @@ function retryLoad() {
     >
       Publicada
     </p>
+    <RouterLink
+      v-if="isReadOnly"
+      class="button-secondary upload-exam-link"
+      :to="{ path: '/upload', query: { examId: exam.id } }"
+    >
+      Enviar fotos
+    </RouterLink>
     <p
       v-else-if="hasLocalChanges"
       class="muted-copy"

@@ -69,10 +69,10 @@ test('collapses navigation at 833px and supports keyboard dismissal', async ({ p
   await expect(toggle).toBeFocused()
 })
 
-test('opens future routes directly and renders the not-found page', async ({ page }) => {
+test('opens upload triage and renders the not-found page', async ({ page }) => {
   await page.goto('/upload')
   await expect(page.getByRole('heading', { name: 'Upload/Triagem' })).toBeVisible()
-  await expect(page.getByText('Funcionalidade prevista para uma próxima entrega.')).toBeVisible()
+  await expect(page.getByLabel('Prova publicada')).toBeVisible()
 
   await page.goto('/rota-inexistente')
   await expect(page.getByRole('heading', { name: 'Página não encontrada' })).toBeVisible()

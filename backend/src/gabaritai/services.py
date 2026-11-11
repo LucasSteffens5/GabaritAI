@@ -332,6 +332,7 @@ class ImageInput:
     content: bytes
     media_type: str
     contract_version: str
+    original_filename: str | None = None
 
 
 @dataclass(frozen=True)
@@ -382,8 +383,29 @@ class InvalidInferenceResult(Exception):
     pass
 
 
-class QualityGateService(Protocol):
+class IImageQualityGate(Protocol):
     def evaluate(self, image: ImageInput) -> QualityGateResult: ...
+
+
+QualityGateService = IImageQualityGate
+
+
+class StubImageQualityGate:
+    def evaluate(self, image: ImageInput) -> QualityGateResult:
+        filename = (image.original_filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+        base_name = filename.rsplit(".", 1)[0].casefold()
+        reasons = tuple(
+            reason
+            for reason in ("BAD_ANGLE", "TOO_DARK", "CROPPED", "DAMAGED_OR_BLURRY")
+            if f"[{reason.lower()}]" in base_name
+        )
+        return QualityGateResult(
+            contract_version=image.contract_version,
+            model_version="stub-1",
+            status="REJECTED" if reasons else "APPROVED",
+            failure_reasons=reasons,
+            parameters={},
+        )
 
 
 class AnswerReader(Protocol):

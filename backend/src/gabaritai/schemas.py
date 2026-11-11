@@ -141,6 +141,22 @@ class SubmissionPage(ApiModel):
     offset: int
 
 
+class BatchSubmissionItem(ApiModel):
+    index: int
+    submission: SubmissionSummary
+
+
+class BatchSubmissionError(ApiModel):
+    index: int
+    code: str
+    message: str
+
+
+class BatchSubmissionResult(ApiModel):
+    items: list[BatchSubmissionItem]
+    errors: list[BatchSubmissionError]
+
+
 class ErrorDetail(ApiModel):
     field: str | None = None
     code: str

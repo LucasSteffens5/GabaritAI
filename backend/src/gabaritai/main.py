@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
+from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 
@@ -19,6 +20,8 @@ from gabaritai.models import Exam, Submission
 from gabaritai.schemas import (
     AnswerKeyReplace,
     ApiError,
+    BatchSubmissionItem,
+    BatchSubmissionResult,
     ErrorDetail,
     ErrorResponse,
     ExamCreate,
@@ -30,7 +33,9 @@ from gabaritai.schemas import (
     SubmissionSummary,
 )
 from gabaritai.services import (
+    IImageQualityGate,
     LocalImageStorage,
+    StubImageQualityGate,
     list_exams,
     list_submissions,
     publish_exam,
@@ -39,6 +44,13 @@ from gabaritai.services import (
 )
 from gabaritai.services import (
     create_exam as create_exam_record,
+)
+from gabaritai.submission_uploads import SubmissionImage, SubmissionUploadService
+from gabaritai.upload_limits import (
+    MAX_BATCH_BYTES,
+    MAX_BATCH_FILES,
+    MULTIPART_MARGIN_BYTES,
+    BatchBodyLimitMiddleware,
 )
 
 
@@ -73,8 +85,12 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "X-Request-ID"],
+)
+app.add_middleware(
+    BatchBodyLimitMiddleware,
+    single_upload_limit=settings.max_upload_bytes + MULTIPART_MARGIN_BYTES,
 )
 
 
@@ -286,6 +302,160 @@ async def submission_create(
     )
 
 
+def get_image_quality_gate() -> IImageQualityGate:
+    return StubImageQualityGate()
+
+
+def get_submission_upload_service(
+    gate: IImageQualityGate = Depends(get_image_quality_gate),
+    app_settings: Settings = Depends(get_settings),
+) -> SubmissionUploadService:
+    return SubmissionUploadService(storage, gate, app_settings)
+
+
+def submission_summary(item: Submission) -> SubmissionSummary:
+    return SubmissionSummary(
+        id=item.id,
+        exam_id=item.exam_id,
+        student_identifier=item.student_identifier,
+        image_url=f"/api/v1/submissions/{item.id}/image",
+        quality_gate_status=item.quality_gate_status,
+        quality_failure_reasons=item.quality_failure_reasons,
+        grading_status=item.grading_status,
+        created_at=item.created_at,
+        updated_at=item.updated_at,
+    )
+
+
+@app.post(
+    "/api/v1/exams/{exam_id}/submissions/batch",
+    response_model=BatchSubmissionResult,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["images", "student_identifiers"],
+                        "properties": {
+                            "images": {
+                                "type": "array",
+                                "items": {"type": "string", "format": "binary"},
+                            },
+                            "student_identifiers": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                            },
+                        },
+                    }
+                }
+            },
+        }
+    },
+)
+async def submission_batch(
+    exam_id: UUID,
+    request: Request,
+    session: Session = Depends(get_session),
+    uploads: SubmissionUploadService = Depends(get_submission_upload_service),
+) -> BatchSubmissionResult:
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "multipart/form-data":
+        raise ApiError(415, "UNSUPPORTED_MEDIA_TYPE", "Envie os arquivos em multipart/form-data.")
+    try:
+        form = await request.form(max_files=MAX_BATCH_FILES, max_fields=MAX_BATCH_FILES)
+    except Exception as error:
+        raise ApiError(422, "VALIDATION_ERROR", "O formulário multipart é inválido.") from error
+
+    try:
+        images = [
+            value for value in form.getlist("images") if isinstance(value, StarletteUploadFile)
+        ]
+        identifiers = [
+            value for value in form.getlist("student_identifiers") if isinstance(value, str)
+        ]
+        if (
+            not images
+            or len(images) > MAX_BATCH_FILES
+            or len(images) != len(identifiers)
+            or len(form.multi_items()) != 2 * len(images)
+        ):
+            raise ApiError(422, "VALIDATION_ERROR", "Informe um identificador por foto.")
+        if sum(image.size or 0 for image in images) > MAX_BATCH_BYTES:
+            raise ApiError(413, "UPLOAD_TOO_LARGE", "As imagens excedem o limite total de 50 MiB.")
+        entries = [
+            (SubmissionImage(image.file, image.content_type, image.filename), identifier)
+            for image, identifier in zip(images, identifiers, strict=True)
+        ]
+        saved, errors = uploads.batch(session, str(exam_id), entries)
+    finally:
+        await form.close()
+
+    return BatchSubmissionResult(
+        items=[
+            BatchSubmissionItem(index=index, submission=submission_summary(item))
+            for index, item in saved
+        ],
+        errors=errors,
+    )
+
+
+@app.patch(
+    "/api/v1/submissions/{submission_id}/replace-image",
+    response_model=SubmissionDetail,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["image"],
+                        "properties": {"image": {"type": "string", "format": "binary"}},
+                    }
+                }
+            },
+        }
+    },
+)
+async def submission_replace_image(
+    submission_id: UUID,
+    request: Request,
+    session: Session = Depends(get_session),
+    uploads: SubmissionUploadService = Depends(get_submission_upload_service),
+) -> SubmissionDetail:
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "multipart/form-data":
+        raise ApiError(415, "UNSUPPORTED_MEDIA_TYPE", "Envie a foto em multipart/form-data.")
+    try:
+        form = await request.form(max_files=1, max_fields=0)
+    except Exception as error:
+        raise ApiError(422, "VALIDATION_ERROR", "O formulário multipart é inválido.") from error
+    try:
+        image = form.get("image")
+        if not isinstance(image, StarletteUploadFile) or len(form.multi_items()) != 1:
+            raise ApiError(422, "VALIDATION_ERROR", "Envie uma única foto para substituição.")
+        item = uploads.replace_image(
+            session,
+            str(submission_id),
+            SubmissionImage(image.file, image.content_type, image.filename),
+        )
+    finally:
+        await form.close()
+    return SubmissionDetail(**submission_summary(item).model_dump(), answers=[])
+
+
+@app.delete("/api/v1/submissions/{submission_id}", status_code=204)
+def submission_delete(
+    submission_id: UUID,
+    session: Session = Depends(get_session),
+    uploads: SubmissionUploadService = Depends(get_submission_upload_service),
+) -> Response:
+    uploads.delete(session, str(submission_id))
+    return Response(status_code=204)
+
+
 @app.get("/api/v1/exams/{exam_id}/submissions", response_model=SubmissionPage)
 def submissions(
     exam_id: UUID,
@@ -294,20 +464,7 @@ def submissions(
     session: Session = Depends(get_session),
 ) -> SubmissionPage:
     items, total = list_submissions(session, str(exam_id), limit, offset)
-    summaries = [
-        SubmissionSummary(
-            id=item.id,
-            exam_id=item.exam_id,
-            student_identifier=item.student_identifier,
-            image_url=f"/api/v1/submissions/{item.id}/image",
-            quality_gate_status=item.quality_gate_status,
-            quality_failure_reasons=item.quality_failure_reasons,
-            grading_status=item.grading_status,
-            created_at=item.created_at,
-            updated_at=item.updated_at,
-        )
-        for item in items
-    ]
+    summaries = [submission_summary(item) for item in items]
     return SubmissionPage(items=summaries, total=total, limit=limit, offset=offset)
 
 
