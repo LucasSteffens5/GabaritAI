@@ -100,6 +100,11 @@ export type SubmissionSummary = components['schemas']['SubmissionSummary']
 export type SubmissionDetail = components['schemas']['SubmissionDetail']
 export type SubmissionPage = components['schemas']['SubmissionPage']
 export type BatchSubmissionResult = components['schemas']['BatchSubmissionResult']
+export type GradeBatchResult = components['schemas']['GradeBatchResult']
+export type ReviewQueue = components['schemas']['ReviewQueue']
+export type ReviewQueueItem = components['schemas']['ReviewQueueItem']
+export type ReviewQuestion = components['schemas']['ReviewQuestion']
+export type ManualDecision = components['schemas']['ResolveAnswer']['decision']
 
 export interface BatchUploadEntry {
   image: File
@@ -223,4 +228,24 @@ export function deleteSubmission(
   signal?: AbortSignal,
 ): Promise<void> {
   return apiRequest(`/submissions/${submissionId}`, { method: 'DELETE', signal })
+}
+
+export function gradeBatch(examId: string): Promise<GradeBatchResult> {
+  return apiRequest(`/exams/${examId}/grade-batch`, { method: 'POST' })
+}
+
+export function fetchReviewQueue(examId: string, signal?: AbortSignal): Promise<ReviewQueue> {
+  return apiRequest(`/exams/${examId}/review-queue`, { signal })
+}
+
+export function resolveAnswer(
+  submissionId: string,
+  questionNumber: number,
+  decision: ManualDecision,
+): Promise<SubmissionDetail> {
+  return apiRequest(`/submissions/${submissionId}/answers/${questionNumber}/resolve`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ decision }),
+  })
 }

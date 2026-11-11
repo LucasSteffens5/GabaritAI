@@ -47,7 +47,7 @@ def test_migration_upgrade_downgrade_and_upgrade_again(tmp_path: Path, monkeypat
             }
             assert (
                 connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
-                == "3d4a8c2f1b90"
+                == "8b0e29ad45f1"
             )
             connection.exec_driver_sql(
                 "INSERT INTO exams "
@@ -178,5 +178,63 @@ def test_exam_matrix_migration_fills_only_missing_draft_questions(
             for row in questions
             if row.id != "kept-id"
         )
+    finally:
+        get_settings.cache_clear()
+
+
+def test_grading_migration_preserves_existing_submission_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database_url = f"sqlite:///{tmp_path / 'grading-migration.db'}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    get_settings.cache_clear()
+    config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+
+    try:
+        command.upgrade(config, "3d4a8c2f1b90")
+        with make_engine(database_url).begin() as connection:
+            connection.exec_driver_sql(
+                "INSERT INTO exams (id, title, total_questions, default_options_count, status, "
+                "created_at, updated_at) VALUES ('exam-old', 'Old exam', 1, 4, 'PUBLISHED', "
+                "'2026-11-10 12:00:00', '2026-11-10 12:00:00')"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO exam_questions (id, exam_id, question_number, options_count, "
+                "answer_key, is_custom_options) VALUES ('question-old', 'exam-old', 1, 4, 'B', 0)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO submissions (id, exam_id, student_identifier, image_key, "
+                "quality_gate_status, quality_failure_reasons, grading_status, created_at, "
+                "updated_at) VALUES ('submission-old', 'exam-old', 'SYNTHETIC', 'old.png', "
+                "'APPROVED', '[]', 'NEEDS_REVIEW', '2026-11-10 12:00:00', "
+                "'2026-11-10 12:00:00')"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO submission_answers (id, submission_id, question_number, read_option, "
+                "confidence, is_uncertain, uncertainty_reason, manual_override, is_correct) "
+                "VALUES ('answer-old', 'submission-old', 1, 'A', 0.4, 1, 'ambiguous', NULL, NULL)"
+            )
+
+        command.upgrade(config, "head")
+
+        with make_engine(database_url).begin() as connection:
+            assert connection.exec_driver_sql(
+                "SELECT grading_status, final_grade FROM submissions WHERE id = 'submission-old'"
+            ).one() == ("NEEDS_REVIEW", None)
+            assert connection.exec_driver_sql(
+                "SELECT read_option, confidence, is_uncertain, uncertainty_reason, manual_override "
+                "FROM submission_answers WHERE id = 'answer-old'"
+            ).one() == ("A", 0.4, 1, "ambiguous", None)
+            connection.exec_driver_sql(
+                "UPDATE submission_answers SET manual_override = 'ANNULLED' WHERE id = 'answer-old'"
+            )
+            connection.exec_driver_sql(
+                "UPDATE submissions SET final_grade = 0.00 WHERE id = 'submission-old'"
+            )
+        with make_engine(database_url).connect() as connection:
+            with pytest.raises(IntegrityError):
+                connection.exec_driver_sql(
+                    "UPDATE submissions SET final_grade = 10.01 WHERE id = 'submission-old'"
+                )
     finally:
         get_settings.cache_clear()

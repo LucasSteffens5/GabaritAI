@@ -1,0 +1,585 @@
+<script setup lang="ts">
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  fetchExam,
+  fetchExams,
+  fetchReviewQueue,
+  resolveAnswer,
+  resolveImageUrl,
+  type ApiClientError,
+  type ExamDetail,
+  type ExamPage,
+  type ManualDecision,
+  type ReviewQueue,
+  type SubmissionDetail,
+} from '../api/client'
+
+const route = useRoute()
+const router = useRouter()
+const queryClient = useQueryClient()
+const examId = computed(() => typeof route.query.examId === 'string' ? route.query.examId : '')
+const selectedSubmissionId = ref('')
+const selectedQuestionNumber = ref<number | null>(null)
+const imageLoaded = ref(false)
+const imageFailed = ref(false)
+const imageRetryKey = ref(0)
+const scale = ref(1)
+const panX = ref(0)
+const panY = ref(0)
+const dragStart = ref<{ x: number; y: number; panX: number; panY: number } | null>(null)
+const viewport = ref<HTMLElement | null>(null)
+const reviewImage = ref<HTMLImageElement | null>(null)
+const questionHeading = ref<HTMLElement | null>(null)
+const completionHeading = ref<HTMLElement | null>(null)
+const liveMessage = ref('')
+const saveError = ref('')
+const retryDecision = ref<ManualDecision | null>(null)
+const refreshFailed = ref(false)
+
+const exams = useQuery<ExamPage, ApiClientError>({
+  queryKey: ['review-exams'],
+  queryFn: ({ signal }) => fetchExams(100, 0, signal),
+})
+const publishedExams = computed(() => exams.data.value?.items.filter((exam) => exam.status === 'PUBLISHED') ?? [])
+const exam = useQuery<ExamDetail, ApiClientError>({
+  queryKey: computed(() => ['exam', examId.value]),
+  enabled: computed(() => !!examId.value),
+  queryFn: ({ queryKey, signal }) => fetchExam(String(queryKey[1]), signal),
+})
+const queueKey = computed(() => ['review-queue', examId.value] as const)
+const queue = useQuery<ReviewQueue, ApiClientError>({
+  queryKey: queueKey,
+  enabled: computed(() => !!examId.value),
+  queryFn: ({ queryKey, signal }) => fetchReviewQueue(String(queryKey[1]), signal),
+})
+const groups = computed(() => queue.data.value?.items ?? [])
+const currentGroup = computed(() =>
+  groups.value.find((group) => group.submission_id === selectedSubmissionId.value) ?? groups.value[0],
+)
+const currentQuestion = computed(() => {
+  if (!currentGroup.value) return undefined
+  return currentGroup.value.questions.find(
+    (question) => question.question_number === selectedQuestionNumber.value,
+  ) ?? currentGroup.value.questions[0]
+})
+const selectedExamUnavailable = computed(() => exam.error.value?.kind === 'http'
+  && exam.error.value.status === 404)
+const imageStyle = computed(() => ({
+  transform: `translate(${panX.value}px, ${panY.value}px) scale(${scale.value})`,
+}))
+
+watch(examId, () => {
+  selectedSubmissionId.value = ''
+  selectedQuestionNumber.value = null
+  scale.value = 1
+  panX.value = 0
+  panY.value = 0
+  imageLoaded.value = false
+  imageFailed.value = false
+  saveError.value = ''
+  retryDecision.value = null
+  liveMessage.value = ''
+  refreshFailed.value = false
+})
+
+watch(currentGroup, (group, previous) => {
+  if (group?.submission_id === previous?.submission_id) return
+  selectedSubmissionId.value = group?.submission_id ?? ''
+  selectedQuestionNumber.value = group?.questions[0]?.question_number ?? null
+  scale.value = 1
+  panX.value = 0
+  panY.value = 0
+  imageLoaded.value = false
+  imageFailed.value = false
+}, { immediate: true })
+
+watch(currentQuestion, async (question) => {
+  if (!question) {
+    if (queue.data.value?.pending_question_count === 0) {
+      await nextTick()
+      completionHeading.value?.focus()
+    }
+    return
+  }
+  selectedQuestionNumber.value = question.question_number
+  await nextTick()
+  questionHeading.value?.focus()
+})
+
+const resolveMutation = useMutation<SubmissionDetail, ApiClientError, {
+  targetExamId: string
+  submissionId: string
+  questionNumber: number
+  decision: ManualDecision
+}>({
+  mutationFn: ({ submissionId, questionNumber, decision }) =>
+    resolveAnswer(submissionId, questionNumber, decision),
+  onMutate: ({ decision }) => {
+    retryDecision.value = decision
+    saveError.value = ''
+  },
+  onSuccess: async (_, variables) => {
+    retryDecision.value = null
+    if (examId.value !== variables.targetExamId) return
+    try {
+      const latest: ReviewQueue = await fetchReviewQueue(variables.targetExamId)
+      queryClient.setQueryData(queueKey.value, latest)
+      const sameSubmission = latest.items.find(
+        (item) => item.submission_id === variables.submissionId,
+      )
+      const nextGroup = sameSubmission ?? latest.items[0]
+      selectedSubmissionId.value = nextGroup?.submission_id ?? ''
+      selectedQuestionNumber.value = nextGroup?.questions[0]?.question_number ?? null
+      refreshFailed.value = false
+      liveMessage.value = latest.pending_question_count === 0
+        ? 'A fila de revisão foi concluída.'
+        : `Decisão salva. ${latest.pending_question_count} questões continuam aguardando revisão.`
+    } catch {
+      refreshFailed.value = true
+      liveMessage.value = 'Decisão salva. Atualize a fila para continuar.'
+    }
+  },
+  onError: async (error: ApiClientError, variables) => {
+    if (examId.value !== variables.targetExamId) return
+    if (error.kind === 'http' && error.status === 409) {
+      saveError.value = ''
+      liveMessage.value = 'Esta resposta mudou. A fila foi atualizada.'
+      try {
+        const latest = await fetchReviewQueue(variables.targetExamId)
+        queryClient.setQueryData(queueKey.value, latest)
+        if (!latest.items.some((item) => item.submission_id === selectedSubmissionId.value
+          && item.questions.some((question) => question.question_number === selectedQuestionNumber.value))) {
+          selectedSubmissionId.value = latest.items[0]?.submission_id ?? ''
+          selectedQuestionNumber.value = latest.items[0]?.questions[0]?.question_number ?? null
+        }
+      } catch {
+        refreshFailed.value = true
+      }
+      retryDecision.value = null
+      return
+    }
+    saveError.value = error.kind === 'http'
+      ? error.body?.message ?? 'Não foi possível salvar a decisão.'
+      : error.message
+  },
+})
+
+function selectExam(event: Event) {
+  const id = (event.target as HTMLSelectElement).value
+  void router.replace({ query: id ? { examId: id } : {} })
+}
+
+function chooseDecision(decision: ManualDecision) {
+  if (!currentGroup.value || !currentQuestion.value || !imageLoaded.value
+    || resolveMutation.isPending.value) return
+  resolveMutation.mutate({
+    targetExamId: examId.value,
+    submissionId: currentGroup.value.submission_id,
+    questionNumber: currentQuestion.value.question_number,
+    decision,
+  })
+}
+
+function retrySave() {
+  if (retryDecision.value) chooseDecision(retryDecision.value)
+}
+
+function imageErrorMessage(error: ApiClientError | null): string {
+  if (!error) return 'Não foi possível carregar a prova.'
+  if (error.kind === 'http') return error.body?.message ?? 'Não foi possível carregar a prova.'
+  return error.message
+}
+
+function setScale(nextScale: number) {
+  scale.value = Math.min(4, Math.max(1, nextScale))
+  if (scale.value === 1) {
+    panX.value = 0
+    panY.value = 0
+  } else {
+    constrainPan()
+  }
+}
+
+function constrainPan() {
+  const element = viewport.value
+  const image = reviewImage.value
+  if (!element || !image) return
+  const maxX = Math.max(0, (image.clientWidth * scale.value - element.clientWidth) / 2)
+  const maxY = Math.max(0, (image.clientHeight * scale.value - element.clientHeight) / 2)
+  panX.value = Math.min(maxX, Math.max(-maxX, panX.value))
+  panY.value = Math.min(maxY, Math.max(-maxY, panY.value))
+}
+
+function startPan(event: PointerEvent) {
+  if (scale.value === 1 || event.button !== 0) return
+  dragStart.value = { x: event.clientX, y: event.clientY, panX: panX.value, panY: panY.value }
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+}
+
+function movePan(event: PointerEvent) {
+  if (!dragStart.value) return
+  panX.value = dragStart.value.panX + event.clientX - dragStart.value.x
+  panY.value = dragStart.value.panY + event.clientY - dragStart.value.y
+  constrainPan()
+}
+
+function stopPan() {
+  dragStart.value = null
+}
+
+function onViewerKeydown(event: KeyboardEvent) {
+  const distance = 32
+  const directions: Record<string, [number, number]> = {
+    ArrowLeft: [distance, 0],
+    ArrowRight: [-distance, 0],
+    ArrowUp: [0, distance],
+    ArrowDown: [0, -distance],
+  }
+  const direction = directions[event.key]
+  if (!direction || scale.value === 1) return
+  event.preventDefault()
+  panX.value += direction[0]
+  panY.value += direction[1]
+  constrainPan()
+}
+
+function retryQueue() {
+  refreshFailed.value = false
+  void queue.refetch()
+}
+
+function retryImage() {
+  imageFailed.value = false
+  imageLoaded.value = false
+  imageRetryKey.value += 1
+}
+</script>
+
+<template>
+  <section class="page-intro">
+    <h1
+      id="page-title"
+      tabindex="-1"
+    >
+      Revisão Manual
+    </h1>
+    <p>Confira as marcações incertas usando a folha de resposta e o gabarito exibidos.</p>
+  </section>
+
+  <section
+    class="content-section exam-picker"
+    aria-label="Selecionar prova"
+  >
+    <label class="form-field">
+      Prova publicada
+      <select
+        :value="examId"
+        @change="selectExam"
+      >
+        <option value="">Selecione uma prova</option>
+        <option
+          v-for="item in publishedExams"
+          :key="item.id"
+          :value="item.id"
+        >
+          {{ item.title }}
+        </option>
+        <option
+          v-if="examId && !publishedExams.some(({ id }) => id === examId)"
+          :value="examId"
+        >
+          Prova selecionada
+        </option>
+      </select>
+    </label>
+    <p
+      v-if="exams.isPending.value"
+      role="status"
+    >
+      Carregando provas…
+    </p>
+    <div
+      v-else-if="exams.isError.value"
+      role="alert"
+    >
+      <p>Não foi possível carregar as provas.</p>
+      <button
+        class="button-secondary"
+        type="button"
+        @click="exams.refetch()"
+      >
+        Tentar novamente
+      </button>
+    </div>
+    <p v-else-if="!publishedExams.length">
+      Nenhuma prova publicada.
+    </p>
+  </section>
+
+  <p
+    v-if="!examId"
+    class="content-section state-panel"
+  >
+    Selecione uma prova para revisar as pendências.
+  </p>
+  <p
+    v-else-if="exam.isPending.value"
+    role="status"
+  >
+    Consultando a prova…
+  </p>
+  <div
+    v-else-if="selectedExamUnavailable || exam.data.value?.status === 'DRAFT'"
+    role="alert"
+  >
+    A prova selecionada não está publicada ou não existe.
+  </div>
+  <div
+    v-else-if="exam.isError.value"
+    role="alert"
+    class="content-section state-panel"
+  >
+    <p>{{ imageErrorMessage(exam.error.value) }}</p>
+    <button
+      class="button-secondary"
+      type="button"
+      @click="exam.refetch()"
+    >
+      Tentar novamente
+    </button>
+  </div>
+  <p
+    v-else-if="queue.isPending.value"
+    role="status"
+  >
+    Carregando a fila de revisão…
+  </p>
+  <div
+    v-else-if="queue.isError.value"
+    role="alert"
+    class="content-section state-panel"
+  >
+    <p>Não foi possível carregar a fila de revisão.</p>
+    <button
+      class="button-secondary"
+      type="button"
+      @click="queue.refetch()"
+    >
+      Tentar novamente
+    </button>
+  </div>
+  <section
+    v-else-if="queue.data.value"
+    class="review-workspace"
+    aria-label="Questão para revisar"
+  >
+    <div
+      class="review-progress"
+      role="status"
+      aria-live="polite"
+    >
+      {{ queue.data.value.pending_submission_count }} folhas de resposta ·
+      {{ queue.data.value.pending_question_count }} questões pendentes
+    </div>
+
+    <div
+      v-if="refreshFailed"
+      class="content-section refresh-error"
+      role="alert"
+    >
+      <p>{{ liveMessage }}</p>
+      <button
+        type="button"
+        class="button-secondary"
+        @click="retryQueue"
+      >
+        Atualizar fila
+      </button>
+    </div>
+
+    <div
+      v-else-if="currentGroup && currentQuestion"
+      class="review-split"
+    >
+      <section
+        class="review-photo content-section"
+        aria-label="Foto da prova"
+      >
+        <div
+          class="viewer-controls"
+          aria-label="Controles da foto"
+        >
+          <button
+            type="button"
+            class="button-secondary"
+            aria-label="Reduzir zoom"
+            :disabled="scale <= 1"
+            @click="setScale(scale - 0.5)"
+          >
+            −
+          </button>
+          <span aria-live="polite">{{ Math.round(scale * 100) }}%</span>
+          <button
+            type="button"
+            class="button-secondary"
+            aria-label="Ampliar foto"
+            :disabled="scale >= 4"
+            @click="setScale(scale + 0.5)"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            class="button-secondary"
+            aria-label="Restaurar enquadramento"
+            :disabled="scale === 1"
+            @click="setScale(1)"
+          >
+            Restaurar
+          </button>
+        </div>
+        <div
+          ref="viewport"
+          class="review-image-viewport"
+          :class="{ 'is-zoomed': scale > 1 }"
+          tabindex="0"
+          aria-label="Foto. Use as setas para deslocar quando ampliada, ou arraste com o ponteiro."
+          @keydown="onViewerKeydown"
+          @pointerdown="startPan"
+          @pointermove="movePan"
+          @pointerup="stopPan"
+          @pointercancel="stopPan"
+        >
+          <img
+            ref="reviewImage"
+            :key="`${currentGroup.submission_id}-${imageRetryKey}`"
+            :src="resolveImageUrl(currentGroup.image_url)"
+            :alt="`Foto da prova de ${currentGroup.student_identifier}`"
+            :style="imageStyle"
+            @load="imageLoaded = true; imageFailed = false; constrainPan()"
+            @error="imageFailed = true; imageLoaded = false"
+          >
+          <p
+            v-if="!imageLoaded && !imageFailed"
+            class="viewer-status"
+            role="status"
+          >
+            Carregando imagem…
+          </p>
+          <div
+            v-if="imageFailed"
+            class="viewer-status"
+            role="alert"
+          >
+            <p>Não foi possível carregar a foto.</p>
+            <button
+              type="button"
+              class="button-secondary"
+              @click="retryImage"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section
+        class="review-answer content-section"
+        aria-labelledby="review-question-heading"
+      >
+        <p class="student-identifier">
+          {{ currentGroup.student_identifier }}
+        </p>
+        <h2
+          id="review-question-heading"
+          ref="questionHeading"
+          tabindex="-1"
+        >
+          Questão {{ currentQuestion.question_number }}
+        </h2>
+        <dl class="review-hypothesis">
+          <div><dt>Hipótese do sistema</dt><dd>{{ currentQuestion.read_option }}</dd></div>
+          <div><dt>Confiança</dt><dd>{{ Math.round((currentQuestion.confidence ?? 0) * 100) }}%</dd></div>
+          <div><dt>Motivo</dt><dd>{{ currentQuestion.uncertainty_reason }}</dd></div>
+        </dl>
+        <p>Escolha a resposta final para esta questão.</p>
+        <div
+          class="decision-options"
+          :aria-busy="resolveMutation.isPending.value"
+        >
+          <button
+            v-for="option in currentQuestion.valid_options"
+            :key="option"
+            type="button"
+            class="button-secondary decision-option"
+            :disabled="resolveMutation.isPending.value || !imageLoaded"
+            @click="chooseDecision(option as ManualDecision)"
+          >
+            {{ option }}
+          </button>
+          <button
+            type="button"
+            class="button-secondary"
+            :disabled="resolveMutation.isPending.value || !imageLoaded"
+            @click="chooseDecision('BLANK')"
+          >
+            Em branco
+          </button>
+          <button
+            type="button"
+            class="button-secondary"
+            :disabled="resolveMutation.isPending.value || !imageLoaded"
+            @click="chooseDecision('ANNULLED')"
+          >
+            Anulada
+          </button>
+        </div>
+        <p
+          v-if="resolveMutation.isPending.value"
+          role="status"
+        >
+          Salvando decisão…
+        </p>
+        <div
+          v-if="saveError"
+          class="refresh-error"
+          role="alert"
+        >
+          <p>{{ saveError }}</p>
+          <button
+            type="button"
+            class="button-secondary"
+            :disabled="resolveMutation.isPending.value"
+            @click="retrySave"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <section
+      v-else
+      class="content-section state-panel"
+      aria-labelledby="review-complete-heading"
+    >
+      <h2
+        id="review-complete-heading"
+        ref="completionHeading"
+        tabindex="-1"
+      >
+        Revisão concluída
+      </h2>
+      <p>Todas as questões pendentes desta prova foram decididas.</p>
+    </section>
+    <p
+      class="sr-only"
+      role="status"
+      aria-live="polite"
+    >
+      {{ liveMessage }}
+    </p>
+  </section>
+</template>
