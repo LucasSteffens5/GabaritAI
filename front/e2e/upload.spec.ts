@@ -1,0 +1,133 @@
+import { expect, test } from '@playwright/test'
+
+async function makePng(page: import('@playwright/test').Page): Promise<Buffer> {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 32
+    canvas.height = 32
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Canvas is unavailable')
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, 32, 32)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  return Buffer.from(base64, 'base64')
+}
+
+test('uploads a mixed batch, replaces a rejected photo, and removes another', async ({ page, request }) => {
+  const api = process.env.API_BASE_URL
+  const created = await request.post(`${api}/exams`, {
+    data: { title: `Triagem E2E ${Date.now()}`, total_questions: 1 },
+  })
+  expect(created.status()).toBe(201)
+  const exam = await created.json() as { id: string; title: string }
+  const answerKey = await request.put(`${api}/exams/${exam.id}/answer-key`, {
+    data: { questions: [{ question_number: 1, options_count: 4, answer_key: 'A' }] },
+  })
+  expect(answerKey.status()).toBe(200)
+  expect((await request.post(`${api}/exams/${exam.id}/publish`)).status()).toBe(200)
+
+  await page.goto(`/provas/${exam.id}`)
+  await expect(page.getByRole('link', { name: 'Enviar fotos' })).toBeVisible()
+  await page.getByRole('link', { name: 'Enviar fotos' }).click()
+  await expect(page).toHaveURL(new RegExp(`/upload\\?examId=${exam.id}`))
+  const goodPng = await makePng(page)
+  const transfer = await page.evaluateHandle((base64) => {
+    const binary = atob(base64)
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0))
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File([bytes], 'aprovada.png', { type: 'image/png' }))
+    return dataTransfer
+  }, goodPng.toString('base64'))
+  await page.locator('.upload-dropzone').dispatchEvent('drop', { dataTransfer: transfer })
+  await page.getByLabel('Selecionar fotos').setInputFiles([
+    { name: '[too_dark].png', mimeType: 'image/png', buffer: goodPng },
+    { name: '[cropped].png', mimeType: 'image/png', buffer: goodPng },
+    { name: 'inválida.png', mimeType: 'image/png', buffer: Buffer.from('corrompida') },
+  ])
+  const identifiers = page.locator('input[aria-label^="Identificador do aluno para"]')
+  await identifiers.nth(0).fill('Aluno A')
+  await identifiers.nth(1).fill('Aluno B')
+  await identifiers.nth(2).fill('Aluno C')
+  await identifiers.nth(3).fill('Aluno D')
+  await page.getByRole('button', { name: 'Enviar lote' }).click()
+
+  const approved = page.getByRole('region', { name: 'Prontas para Correção' })
+  const rejected = page.getByRole('region', { name: 'Reprovadas no Quality Gate' })
+  await expect(approved).toContainText('Aluno A')
+  await expect(rejected).toContainText('Muito escura')
+  await expect(rejected).toContainText('Cortada')
+  await expect(identifiers).toHaveCount(1)
+  await expect(identifiers.first()).toHaveValue('Aluno D')
+  await page.reload()
+  await expect(rejected).toContainText('Aluno B')
+
+  const darkCard = rejected.locator('article').filter({ hasText: 'Aluno B' })
+  const zoomButton = darkCard.getByRole('button', { name: 'Ampliar foto' })
+  await zoomButton.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Foto de Aluno B' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(zoomButton).toBeFocused()
+
+  await darkCard.getByLabel('Reenviar foto de Aluno B').setInputFiles({
+    name: 'nova.png',
+    mimeType: 'image/png',
+    buffer: goodPng,
+  })
+  await expect(approved).toContainText('Aluno B')
+  await expect(rejected).not.toContainText('Aluno B')
+
+  await rejected.getByRole('button', { name: 'Excluir', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Confirmar exclusão' }).click()
+  await expect(rejected).not.toContainText('Aluno C')
+  await expect(page.getByRole('heading', { name: 'Reprovadas no Quality Gate' })).toBeFocused()
+
+  for (const width of [320, 419, 420, 640, 641, 735, 736, 833, 834, 1023, 1024, 1068, 1069, 1440, 1441]) {
+    await page.setViewportSize({ width, height: 900 })
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    expect(overflow, `Unexpected horizontal overflow at ${width}px`).toBe(false)
+  }
+})
+test('keeps a batch selected and refreshes the list after a lost response', async ({ page, request }) => {
+  const api = process.env.API_BASE_URL
+  const created = await request.post(`${api}/exams`, {
+    data: { title: `Resultado incerto E2E ${Date.now()}`, total_questions: 1 },
+  })
+  const exam = await created.json() as { id: string }
+  await request.put(`${api}/exams/${exam.id}/answer-key`, {
+    data: { questions: [{ question_number: 1, options_count: 4, answer_key: 'A' }] },
+  })
+  await request.post(`${api}/exams/${exam.id}/publish`)
+  const png = await makePng(page)
+  const legacy = await request.post(`${api}/exams/${exam.id}/submissions`, {
+    multipart: {
+      student_identifier: 'Aluno legado',
+      image: { name: 'legado.png', mimeType: 'image/png', buffer: png },
+    },
+  })
+  expect(legacy.status()).toBe(201)
+  let serverAcceptedRequest = 0
+  await page.route('**/api/v1/exams/*/submissions/batch', async (route) => {
+    await route.fetch()
+    serverAcceptedRequest += 1
+    await route.abort('failed')
+  })
+
+  await page.goto(`/upload?examId=${exam.id}`)
+  await expect(page.getByRole('region', { name: 'Aguardando avaliação' })).toContainText('Aluno legado')
+  await page.getByLabel('Selecionar fotos').setInputFiles({
+    name: 'resultado-incerto.png',
+    mimeType: 'image/png',
+    buffer: png,
+  })
+  await page.getByLabel('Identificador do aluno para resultado-incerto.png').fill('Aluno E')
+  await page.getByRole('button', { name: 'Enviar lote' }).click()
+  await expect(page.getByText(/O servidor pode ter recebido as fotos/)).toBeVisible()
+  await expect(page.getByLabel('Identificador do aluno para resultado-incerto.png')).toHaveValue('Aluno E')
+  await expect(page.getByRole('button', { name: 'Atualizar lista' })).toBeVisible()
+  await page.getByRole('button', { name: 'Atualizar lista' }).click()
+  await expect(page.getByRole('region', { name: 'Prontas para Correção' })).toContainText('Aluno E')
+  await expect(page.getByRole('button', { name: 'Enviar lote' })).toBeEnabled()
+  expect(serverAcceptedRequest).toBe(1)
+})

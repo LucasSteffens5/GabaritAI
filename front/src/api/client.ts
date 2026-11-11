@@ -95,3 +95,132 @@ export function saveAnswerKey(examId: string, questions: AnswerKeyQuestion[]): P
 export function publishExam(examId: string): Promise<ExamDetail> {
   return apiRequest(`/exams/${examId}/publish`, { method: 'POST' })
 }
+
+export type SubmissionSummary = components['schemas']['SubmissionSummary']
+export type SubmissionDetail = components['schemas']['SubmissionDetail']
+export type SubmissionPage = components['schemas']['SubmissionPage']
+export type BatchSubmissionResult = components['schemas']['BatchSubmissionResult']
+
+export interface BatchUploadEntry {
+  image: File
+  studentIdentifier: string
+}
+
+export type UploadProgress =
+  | { phase: 'uploading'; percent: number | null }
+  | { phase: 'validating' }
+
+function uploadRequest<T>(
+  method: 'POST' | 'PATCH',
+  path: string,
+  form: FormData,
+  onProgress: (progress: UploadProgress) => void,
+  signal: AbortSignal,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    const cancel = () => request.abort()
+    const cancelled = { kind: 'cancelled', message: 'Solicitação cancelada.' } satisfies ApiClientError
+
+    if (signal.aborted) {
+      reject(cancelled)
+      return
+    }
+
+    request.open(method, `${apiBase}${path}`)
+    request.responseType = 'json'
+    request.timeout = 120_000
+    request.upload.onprogress = (event) => {
+      const percent = event.lengthComputable && event.total > 0
+        ? Math.floor(event.loaded / event.total * 100)
+        : null
+      onProgress({ phase: 'uploading', percent })
+    }
+    request.upload.onload = () => onProgress({ phase: 'validating' })
+    request.onload = () => {
+      const body: unknown = request.response
+      if (request.status < 200 || request.status >= 300) {
+        reject({
+          kind: 'http',
+          status: request.status,
+          body: isApiErrorBody(body) ? body : null,
+        } satisfies ApiClientError)
+        return
+      }
+      if (typeof body !== 'object' || body === null) {
+        reject({
+          kind: 'invalid-response',
+          message: 'A resposta do servidor tem formato inválido.',
+        } satisfies ApiClientError)
+        return
+      }
+      resolve(body as T)
+    }
+    request.onerror = () => reject({
+      kind: 'network',
+      message: 'Não foi possível conectar ao serviço.',
+    } satisfies ApiClientError)
+    request.ontimeout = () => reject({
+      kind: 'timeout',
+      message: 'A solicitação excedeu o tempo limite.',
+    } satisfies ApiClientError)
+    request.onabort = () => reject(cancelled)
+    request.onloadend = () => signal.removeEventListener('abort', cancel)
+    signal.addEventListener('abort', cancel, { once: true })
+    onProgress({ phase: 'uploading', percent: 0 })
+    request.send(form)
+  })
+}
+
+export function uploadBatch(
+  examId: string,
+  entries: readonly BatchUploadEntry[],
+  onProgress: (progress: UploadProgress) => void,
+  signal: AbortSignal,
+): Promise<BatchSubmissionResult> {
+  const form = new FormData()
+  for (const { image, studentIdentifier } of entries) {
+    form.append('images', image)
+    form.append('student_identifiers', studentIdentifier)
+  }
+  return uploadRequest(
+    'POST',
+    `/exams/${examId}/submissions/batch`,
+    form,
+    onProgress,
+    signal,
+  )
+}
+
+export function replaceSubmissionImage(
+  submissionId: string,
+  image: File,
+  onProgress: (progress: UploadProgress) => void,
+  signal: AbortSignal,
+): Promise<SubmissionDetail> {
+  const form = new FormData()
+  form.append('image', image)
+  return uploadRequest(
+    'PATCH',
+    `/submissions/${submissionId}/replace-image`,
+    form,
+    onProgress,
+    signal,
+  )
+}
+
+export function fetchSubmissions(
+  examId: string,
+  offset: number,
+  signal?: AbortSignal,
+): Promise<SubmissionPage> {
+  const query = new URLSearchParams({ limit: '20', offset: String(offset) })
+  return apiRequest(`/exams/${examId}/submissions?${query}`, { signal })
+}
+
+export function deleteSubmission(
+  submissionId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  return apiRequest(`/submissions/${submissionId}`, { method: 'DELETE', signal })
+}
