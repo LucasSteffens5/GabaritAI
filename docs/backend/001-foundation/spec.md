@@ -118,10 +118,11 @@ Prefixo `/api/v1`, JSON em snake_case; IDs como strings UUID. Entradas rejeitam 
 | --- | --- | --- |
 | `GET /health` | Nenhuma | 200 `{"status":"ok"}`; apenas processo |
 | `GET /ready` | Nenhuma | 200 `{"status":"ready"}`; banco consultável e storage legível/gravável; 503 em falha |
-| `POST /exams` | `ExamCreate` | 201 `ExamDetail`, com `Location` |
-| `GET /exams` | `limit`, `offset` | 200 `Page<ExamSummary>` |
+| `POST /exams` | `ExamCreate` | 201 `ExamDetail`, com `Location`; a matriz completa é definida pela [BACKEND-002](../002-exam-management/spec.md#contratos-e-interfaces) |
+| `GET /exams` | `limit`, `offset` | 200 `ExamPage` com `ExamDetail[]`; contrato evoluído na [BACKEND-002](../002-exam-management/spec.md#contratos-e-interfaces) |
 | `GET /exams/{id}` | UUID | 200 `ExamDetail` |
-| `PUT /exams/{id}/questions` | `QuestionsReplace` | 200 `ExamDetail`; 409 se publicada |
+| `PUT /exams/{id}/questions` | `QuestionsReplace` | 200 `ExamDetail`; parcial compatível conforme a [BACKEND-002](../002-exam-management/spec.md#contratos-e-interfaces); 409 se publicada |
+| `PUT /exams/{id}/answer-key` | `AnswerKeyReplace` | 200 `ExamDetail`; contrato definido na [BACKEND-002](../002-exam-management/spec.md#contratos-e-interfaces) |
 | `POST /exams/{id}/publish` | Sem corpo | 200 `ExamDetail`; 422 se incompleta |
 | `POST /exams/{id}/submissions` | Multipart: `student_identifier`, `image` | 201 `SubmissionDetail`, com `Location`; 409 se rascunho |
 | `GET /exams/{id}/submissions` | `limit`, `offset` | 200 `Page<SubmissionSummary>` |
@@ -132,8 +133,9 @@ Prefixo `/api/v1`, JSON em snake_case; IDs como strings UUID. Entradas rejeitam 
 
 DTOs:
 
-- `ExamCreate`: `title`, `total_questions`, `default_options_count` opcional (4). Não cria questões automaticamente.
-- `QuestionsReplace`: `{questions: [{question_number, options_count?, answer_key?}]}`; gabarito omitido é null.
+- `ExamCreate`: `title`, `total_questions`, `default_options_count` opcional (4). A criação da matriz completa está definida na [BACKEND-002](../002-exam-management/spec.md#requisitos).
+- `QuestionsReplace`: `{questions: [{question_number, options_count?, answer_key?}]}`; payload parcial aceito conforme a [BACKEND-002](../002-exam-management/spec.md#contratos-e-interfaces).
+- `AnswerKeyReplace`: `{questions: [{question_number, options_count, answer_key}]}`; envia a matriz completa, incluindo respostas nulas de rascunho, conforme a [BACKEND-002](../002-exam-management/spec.md#contratos-e-interfaces).
 - `QuestionRead`: todos os campos da entidade de questão.
 - `ExamSummary`: todos os campos de `exams`; `ExamDetail` acrescenta `questions: QuestionRead[]`.
 - `SubmissionSummary`: todos os campos de `submissions`, exceto `image_key`, acrescentando `image_url`. `SubmissionDetail` acrescenta `answers`, com todos os campos de `submission_answers`.
@@ -149,10 +151,10 @@ Exemplos de entradas válidas:
 {"questions":[{"question_number":1,"answer_key":"A"},{"question_number":2,"options_count":26,"answer_key":"Z"}]}
 ```
 
-Exemplo de `ExamDetail` após criação (201):
+Exemplo de `ExamDetail` após criação (201), com matriz inicial conforme a [BACKEND-002](../002-exam-management/spec.md):
 
 ```json
-{"id":"00000000-0000-4000-8000-000000000001","title":"Prova sintética","total_questions":2,"default_options_count":4,"status":"DRAFT","created_at":"2026-11-10T12:00:00Z","updated_at":"2026-11-10T12:00:00Z","questions":[]}
+{"id":"00000000-0000-4000-8000-000000000001","title":"Prova sintética","total_questions":2,"default_options_count":4,"status":"DRAFT","created_at":"2026-11-10T12:00:00Z","updated_at":"2026-11-10T12:00:00Z","questions":[{"id":"10000000-0000-4000-8000-000000000001","exam_id":"00000000-0000-4000-8000-000000000001","question_number":1,"options_count":4,"answer_key":null,"is_custom_options":false},{"id":"10000000-0000-4000-8000-000000000002","exam_id":"00000000-0000-4000-8000-000000000001","question_number":2,"options_count":4,"answer_key":null,"is_custom_options":false}]}
 ```
 
 Exemplo de `SubmissionDetail` após upload em prova publicada (201):

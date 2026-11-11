@@ -95,9 +95,11 @@ services:
       - -lc
       - >-
         export CHROME_PATH="$(node -p 'require("playwright").chromium.executablePath()')";
-        npm run lighthouse -- http://front-e2e:5174/provas
+        npm run lighthouse -- "$$LIGHTHOUSE_URL"
         --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage"
         --output=json --output-path=/workspace/artifacts/lighthouse.json
+    environment:
+      LIGHTHOUSE_URL: ${LIGHTHOUSE_URL:-http://front-e2e:5174/provas}
     volumes:
       - ./front:/workspace
       - front-node-modules:/workspace/node_modules

@@ -17,13 +17,13 @@ from gabaritai.config import Settings, get_settings
 from gabaritai.database import SessionLocal, engine, get_session
 from gabaritai.models import Exam, Submission
 from gabaritai.schemas import (
+    AnswerKeyReplace,
     ApiError,
     ErrorDetail,
     ErrorResponse,
     ExamCreate,
     ExamDetail,
-    ExamSummary,
-    Page,
+    ExamPage,
     QuestionsReplace,
     SubmissionDetail,
     SubmissionPage,
@@ -34,7 +34,11 @@ from gabaritai.services import (
     list_exams,
     list_submissions,
     publish_exam,
+    replace_answer_key,
     replace_questions,
+)
+from gabaritai.services import (
+    create_exam as create_exam_record,
 )
 
 
@@ -169,23 +173,23 @@ def exam_detail(exam: Exam) -> ExamDetail:
 
 
 @app.post("/api/v1/exams", response_model=ExamDetail, status_code=201)
-def create_exam(payload: ExamCreate, session: Session = Depends(get_session)) -> ExamDetail:
-    exam = Exam(**payload.model_dump())
-    session.add(exam)
-    session.commit()
-    session.refresh(exam)
+def create_exam(
+    payload: ExamCreate, response: Response, session: Session = Depends(get_session)
+) -> ExamDetail:
+    exam = create_exam_record(session, payload)
+    response.headers["Location"] = f"/api/v1/exams/{exam.id}"
     return exam_detail(exam)
 
 
-@app.get("/api/v1/exams", response_model=Page)
+@app.get("/api/v1/exams", response_model=ExamPage)
 def exams(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     session: Session = Depends(get_session),
-) -> Page:
+) -> ExamPage:
     items, total = list_exams(session, limit, offset)
-    return Page(
-        items=[ExamSummary.model_validate(item) for item in items],
+    return ExamPage(
+        items=[exam_detail(item) for item in items],
         total=total,
         limit=limit,
         offset=offset,
@@ -207,6 +211,13 @@ def questions_replace(
     exam_id: UUID, payload: QuestionsReplace, session: Session = Depends(get_session)
 ) -> ExamDetail:
     return exam_detail(replace_questions(session, str(exam_id), payload.questions))
+
+
+@app.put("/api/v1/exams/{exam_id}/answer-key", response_model=ExamDetail)
+def answer_key_replace(
+    exam_id: UUID, payload: AnswerKeyReplace, session: Session = Depends(get_session)
+) -> ExamDetail:
+    return exam_detail(replace_answer_key(session, str(exam_id), payload.questions))
 
 
 @app.post("/api/v1/exams/{exam_id}/publish", response_model=ExamDetail)

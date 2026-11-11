@@ -320,7 +320,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page"
+                  "$ref": "#/components/schemas/ExamPage"
                 }
               }
             }
@@ -520,6 +520,116 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/QuestionsReplace"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExamDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito com o estado atual.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload acima do limite.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Tipo de conte\u00fado n\u00e3o aceito.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inv\u00e1lidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Banco ou storage indispon\u00edvel.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna sem detalhes sens\u00edveis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/exams/{exam_id}/answer-key": {
+      "put": {
+        "summary": "Answer Key Replace",
+        "operationId": "answer_key_replace_api_v1_exams__exam_id__answer_key_put",
+        "parameters": [
+          {
+            "name": "exam_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Exam Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerKeyReplace"
               }
             }
           }
@@ -1140,6 +1250,59 @@
   },
   "components": {
     "schemas": {
+      "AnswerKeyQuestionInput": {
+        "properties": {
+          "question_number": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Question Number"
+          },
+          "options_count": {
+            "type": "integer",
+            "maximum": 26.0,
+            "minimum": 2.0,
+            "title": "Options Count"
+          },
+          "answer_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "question_number",
+          "options_count",
+          "answer_key"
+        ],
+        "title": "AnswerKeyQuestionInput"
+      },
+      "AnswerKeyReplace": {
+        "properties": {
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerKeyQuestionInput"
+            },
+            "type": "array",
+            "title": "Questions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "questions"
+        ],
+        "title": "AnswerKeyReplace"
+      },
       "Body_submission_create_api_v1_exams__exam_id__submissions_post": {
         "properties": {
           "student_identifier": {
@@ -1323,74 +1486,11 @@
         ],
         "title": "ExamDetail"
       },
-      "ExamSummary": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "total_questions": {
-            "type": "integer",
-            "title": "Total Questions"
-          },
-          "default_options_count": {
-            "type": "integer",
-            "title": "Default Options Count"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "DRAFT",
-              "PUBLISHED"
-            ],
-            "title": "Status"
-          },
-          "created_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "title",
-          "total_questions",
-          "default_options_count",
-          "status",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "ExamSummary"
-      },
-      "Page": {
+      "ExamPage": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/ExamSummary"
+              "$ref": "#/components/schemas/ExamDetail"
             },
             "type": "array",
             "title": "Items"
@@ -1416,7 +1516,7 @@
           "limit",
           "offset"
         ],
-        "title": "Page"
+        "title": "ExamPage"
       },
       "QuestionInput": {
         "properties": {

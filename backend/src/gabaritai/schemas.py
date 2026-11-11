@@ -52,6 +52,23 @@ class QuestionsReplace(ApiModel):
     questions: list[QuestionInput]
 
 
+class AnswerKeyQuestionInput(ApiModel):
+    question_number: int = Field(gt=0, strict=True)
+    options_count: int = Field(ge=2, le=26, strict=True)
+    answer_key: str | None = Field(min_length=1, max_length=1)
+
+    @field_validator("answer_key")
+    @classmethod
+    def uppercase_option(cls, value: str | None) -> str | None:
+        if value is not None and (len(value) != 1 or not "A" <= value <= "Z"):
+            raise ValueError("answer_key must be an uppercase A-Z option")
+        return value
+
+
+class AnswerKeyReplace(ApiModel):
+    questions: list[AnswerKeyQuestionInput]
+
+
 class ExamSummary(ApiModel):
     id: UUID
     title: str
@@ -73,6 +90,13 @@ class QuestionRead(ApiModel):
 
 class ExamDetail(ExamSummary):
     questions: list[QuestionRead]
+
+
+class ExamPage(ApiModel):
+    items: list[ExamDetail]
+    total: int
+    limit: int
+    offset: int
 
 
 class Page(ApiModel):

@@ -1,7 +1,7 @@
 # Gestão de Provas e Construtor de Gabarito
 
 - **ID:** BACKEND-002
-- **Status:** rascunho
+- **Status:** concluída
 - **Responsável:** Backend
 - **Última atualização:** 2026-11-11
 - **Relacionadas:** [BACKEND-001](../001-foundation/spec.md) · [FRONT-002](../../front/002-exam-management/spec.md)
@@ -31,6 +31,14 @@ A criação da Spec 01 deixa a matriz vazia e a substituição de questões acei
 - **REQ-003** — Atualizar o gabarito inteiro em uma transação, preservando IDs. Validar o lote antes de gravar e atualizar `updated_at` da prova quando houver mudança. Calcular `is_custom_options` pela diferença entre a contagem efetiva e o padrão global.
 - **REQ-004** — Publicar somente quando todas as questões persistidas tiverem uma resposta válida. Impedir alterações nas duas rotas de edição após publicar. Serializar a edição e a publicação no SQLite iniciando a transação de escrita antes de ler o estado da prova. Entre dois salvamentos válidos de um rascunho, prevalece o último lote confirmado.
 - **REQ-005** — Preencher por migração apenas as posições faltantes dos rascunhos existentes, com a contagem global e resposta nula, preservando IDs, respostas e overrides existentes. Reutilizar os modelos e as regras de validação da fundação.
+
+## Evolução da Spec 01
+
+- `POST /exams` agora grava a matriz completa de questões na criação atômica; `GET /exams` mantém a paginação e passa a incluir `ExamDetail` com matriz ordenada em cada item.
+- `PUT /exams/{id}/answer-key` adiciona substituição integral com IDs estáveis. `PUT /exams/{id}/questions` continua aceitando payload parcial; questões omitidas voltam ao padrão e ficam sem resposta.
+- Uma migração preenche somente as lacunas dos rascunhos anteriores. A validação de domínio existente passa a reger as opções e respostas também no novo contrato.
+
+O [front da Spec 02](../../front/002-exam-management/spec.md) implementa este contrato. A Spec 01 continua sendo a referência da fundação, do envelope de erros e do ambiente.
 
 ## Contratos e interfaces
 

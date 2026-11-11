@@ -47,7 +47,7 @@ def test_migration_upgrade_downgrade_and_upgrade_again(tmp_path: Path, monkeypat
             }
             assert (
                 connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
-                == "ea69cfdfae2e"
+                == "3d4a8c2f1b90"
             )
             connection.exec_driver_sql(
                 "INSERT INTO exams "
@@ -118,5 +118,65 @@ def test_migration_upgrade_downgrade_and_upgrade_again(tmp_path: Path, monkeypat
         command.upgrade(config, "head")
         with make_engine(database_url).connect() as connection:
             assert "exams" in inspect(connection).get_table_names()
+    finally:
+        get_settings.cache_clear()
+
+
+def test_exam_matrix_migration_fills_only_missing_draft_questions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database_url = f"sqlite:///{tmp_path / 'exam-matrix-migration.db'}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    get_settings.cache_clear()
+    config = Config(str(Path(__file__).parents[1] / "alembic.ini"))
+
+    try:
+        command.upgrade(config, "ea69cfdfae2e")
+        with make_engine(database_url).begin() as connection:
+            for exam_id, status in (
+                ("partial", "DRAFT"),
+                ("empty", "DRAFT"),
+                ("published", "PUBLISHED"),
+            ):
+                connection.exec_driver_sql(
+                    "INSERT INTO exams "
+                    "(id, title, total_questions, default_options_count, "
+                    "status, created_at, updated_at) "
+                    "VALUES (?, ?, 3, 4, ?, '2026-11-10 12:00:00', '2026-11-10 12:00:00')",
+                    (exam_id, exam_id, status),
+                )
+            connection.exec_driver_sql(
+                "INSERT INTO exam_questions "
+                "(id, exam_id, question_number, options_count, answer_key, is_custom_options) "
+                "VALUES ('kept-id', 'partial', 2, 6, 'F', 1)"
+            )
+
+        command.upgrade(config, "head")
+        with make_engine(database_url).connect() as connection:
+            questions = connection.exec_driver_sql(
+                "SELECT id, exam_id, question_number, options_count, answer_key, is_custom_options "
+                "FROM exam_questions ORDER BY exam_id, question_number"
+            ).all()
+
+        assert [(row.exam_id, row.question_number) for row in questions] == [
+            ("empty", 1),
+            ("empty", 2),
+            ("empty", 3),
+            ("partial", 1),
+            ("partial", 2),
+            ("partial", 3),
+        ]
+        preserved = next(row for row in questions if row.id == "kept-id")
+        assert (preserved.question_number, preserved.options_count, preserved.answer_key) == (
+            2,
+            6,
+            "F",
+        )
+        assert all(row.options_count == 4 for row in questions if row.id != "kept-id")
+        assert all(
+            row.answer_key is None and not row.is_custom_options
+            for row in questions
+            if row.id != "kept-id"
+        )
     finally:
         get_settings.cache_clear()

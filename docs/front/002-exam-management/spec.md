@@ -1,7 +1,7 @@
 # Gestão de Provas e Construtor de Gabarito
 
 - **ID:** FRONT-002
-- **Status:** rascunho
+- **Status:** concluída
 - **Responsável:** Front
 - **Última atualização:** 2026-11-11
 - **Relacionadas:** [FRONT-001](../001-foundation/spec.md) · [BACKEND-002](../../backend/002-exam-management/spec.md)
@@ -30,6 +30,10 @@ A navegação da Spec 01 oferece uma tela provisória para criar gabaritos. O pr
 - **REQ-003** — Mostrar a quantidade de pendências e estados de carregamento, alterações por salvar, salvamento, sucesso e erro. **Salvar gabarito** envia a matriz inteira, inclusive com respostas pendentes. Em caso de erro, manter as alterações locais e oferecer nova tentativa explícita. Exibir falha inicial de consulta com recuperação e mensagem de prova inexistente para `404`.
 - **REQ-004** — Habilitar **Publicar prova** quando todas as respostas estiverem preenchidas e a matriz exibida estiver salva. Após a confirmação do servidor, mostrar a grade em modo de leitura.
 - **REQ-005** — Preservar o shell e aplicar os tokens existentes de superfície clara, borda fina, tipografia, Action Blue e foco. Usar rádios nativos agrupados e rotulados por questão, seleção perceptível além da cor e alvos de 44 × 44 px ou maiores. Quebrar linhas de bolhas em ordem alfabética.
+
+## Evolução da Spec 01
+
+A tela provisória de criação em `/provas/novo` agora configura o título, o total e o padrão global. A lista de provas mantém sua paginação e seus dados de resumo, ligando cada título ao editor. O fluxo de detalhe e gabarito deste documento implementa o contrato canônico de [BACKEND-002](../../backend/002-exam-management/spec.md), incluindo salvamento explícito, pendências e publicação separada.
 
 ## Contratos e interfaces
 
