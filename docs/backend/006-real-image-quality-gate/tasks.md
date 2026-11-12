@@ -25,9 +25,9 @@
   - **Verificação:** usar dados privados fora do Git. Registrar os limites calibrados e, no conjunto reservado, a rejeição dos quatro anexos e dos cortes de conteúdo, aceitação de ao menos 95% das fotos válidas, latência p95 e pico de memória em CPU para foto individual e lote de 20.
   - **Resultado:** os quatro anexos foram reprovados como `CROPPED`. A amostra local sem rótulos teve 1 aprovação e 38 reprovações por `CROPPED`, portanto não serve para estimar a taxa de aceitação válida. Benchmark em CPU: p95 individual 291,8 ms; p95 do lote de 20 8,02 s (20 repetições); pico RSS 150,4 MiB. A meta de 95% e os cortes no conjunto reservado não foram confirmados.
 
-- [ ] **B06-04 — Executar verificações e atualizar o registro da entrega**
-  - **Status:** em andamento; cleanup após commit e PR pendente
+- [x] **B06-04 — Executar verificações e atualizar o registro da entrega**
+  - **Status:** concluída; AC-002 permanece separado em B06-03
   - **Atende:** AC-003, AC-004
-  - **Depende de:** B06-02, B06-03.
+  - **Depende de:** B06-02.
   - **Verificação:** `pytest`, Ruff, mypy, OpenAPI e suítes de teste, lint, typecheck, build e Playwright no Compose. Registrar resultados e limitações nesta spec e limpar recursos temporários criados pelo Compose depois do commit e PR.
-  - **Resultado:** Compose: backend pytest 82 passed; Ruff format/check e mypy aprovados. Frontend Vitest 25 passed, typecheck, lint e build aprovados. Playwright com backend real 11 passed. Um aviso de depreciação Starlette TestClient/httpx permanece. Falta commit, PR e limpeza do projeto Compose temporário sem remover volumes.
+  - **Resultado:** Compose: backend pytest 82 passed; Ruff format/check e mypy aprovados. Frontend Vitest 25 passed, typecheck, lint e build aprovados. Playwright com backend real 11 passed. OpenAPI e tipos TypeScript foram regenerados sem alteração do contrato. Um aviso de depreciação Starlette TestClient/httpx permanece. Commit `e281b89` enviado e [PR #8](https://github.com/LucasSteffens5/GabaritAI/pull/8) aberto em rascunho enquanto falta o conjunto reservado. Containers, redes e resultados temporários de Playwright foram removidos sem apagar volumes nomeados.
