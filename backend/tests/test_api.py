@@ -1,7 +1,8 @@
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Lock
+from time import sleep
 
 import pytest
 from fastapi.testclient import TestClient
@@ -351,7 +352,7 @@ def test_exam_invalid_question_replacement_is_atomic(client: TestClient) -> None
     assert persisted == original
 
 
-def test_upload_returns_pending_submission_and_serves_image(
+def test_upload_returns_quality_decision_and_serves_image(
     client: TestClient, png_bytes: bytes
 ) -> None:
     exam_id = create_exam(client)
@@ -372,7 +373,7 @@ def test_upload_returns_pending_submission_and_serves_image(
     )
     assert response.status_code == 201, response.text
     payload = response.json()
-    assert payload["quality_gate_status"] == "PENDING"
+    assert payload["quality_gate_status"] == "APPROVED"
     assert payload["quality_failure_reasons"] == []
     assert payload["grading_status"] == "PENDING_AI"
     assert payload["answers"] == []
@@ -385,6 +386,22 @@ def test_upload_returns_pending_submission_and_serves_image(
     assert image.status_code == 200
     assert image.content == png_bytes
     assert image.headers["x-content-type-options"] == "nosniff"
+
+
+def test_single_upload_persists_a_dark_photo_as_rejected(
+    client: TestClient, dark_png_bytes: bytes
+) -> None:
+    exam_id = publish_exam(client)
+    response = client.post(
+        f"/api/v1/exams/{exam_id}/submissions",
+        data={"student_identifier": "SINTETICO-ESCURO"},
+        files={"image": ("normal-name.png", dark_png_bytes, "image/png")},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["quality_gate_status"] == "REJECTED"
+    assert response.json()["quality_failure_reasons"] == ["TOO_DARK"]
+    assert client.get(response.json()["image_url"]).content == dark_png_bytes
 
 
 def test_upload_rejects_content_mismatch_without_creating_submission(
@@ -563,7 +580,7 @@ def test_pagination_and_invalid_uuid_use_error_envelope(client: TestClient) -> N
 
 
 def test_batch_upload_persists_approved_and_rejected_and_returns_invalid_items(
-    client: TestClient, png_bytes: bytes
+    client: TestClient, png_bytes: bytes, dark_png_bytes: bytes
 ) -> None:
     exam_id = publish_exam(client)
     base = f"/api/v1/exams/{exam_id}/submissions"
@@ -571,7 +588,7 @@ def test_batch_upload_persists_approved_and_rejected_and_returns_invalid_items(
         f"{base}/batch",
         files=[
             ("images", ("normal.png", png_bytes, "image/png")),
-            ("images", ("[too_dark].png", png_bytes, "image/png")),
+            ("images", ("dark.png", dark_png_bytes, "image/png")),
             ("images", ("broken.png", b"bad", "image/png")),
             ("student_identifiers", (None, "  A  ")),
             ("student_identifiers", (None, "B")),
@@ -589,7 +606,7 @@ def test_batch_upload_persists_approved_and_rejected_and_returns_invalid_items(
     assert rejected["quality_failure_reasons"] == ["TOO_DARK"]
     assert body["errors"][0]["index"] == 2
     assert client.get(base).json()["total"] == 2
-    assert client.get(rejected["image_url"]).content == png_bytes
+    assert client.get(rejected["image_url"]).content == dark_png_bytes
 
 
 def test_batch_upload_rejects_mismatched_parts_without_writing(
@@ -712,14 +729,14 @@ def test_cors_preflight_allows_replacement_and_deletion(client: TestClient) -> N
 
 
 def test_rejected_submission_can_be_replaced_or_deleted(
-    client: TestClient, png_bytes: bytes
+    client: TestClient, png_bytes: bytes, cropped_png_bytes: bytes
 ) -> None:
     exam_id = publish_exam(client)
     response = client.post(
         f"/api/v1/exams/{exam_id}/submissions/batch",
         files=[
-            ("images", ("[cropped].png", png_bytes, "image/png")),
-            ("images", ("[cropped].png", png_bytes, "image/png")),
+            ("images", ("one.png", cropped_png_bytes, "image/png")),
+            ("images", ("two.png", cropped_png_bytes, "image/png")),
             ("student_identifiers", (None, "A")),
             ("student_identifiers", (None, "B")),
         ],
@@ -732,7 +749,7 @@ def test_rejected_submission_can_be_replaced_or_deleted(
         files={"image": ("broken.png", b"bad", "image/png")},
     )
     assert invalid.status_code == 422
-    assert client.get(first["image_url"]).content == png_bytes
+    assert client.get(first["image_url"]).content == cropped_png_bytes
 
     replaced = client.patch(
         f"{first_path}/replace-image",
@@ -751,28 +768,66 @@ def test_rejected_submission_can_be_replaced_or_deleted(
 
 
 def test_rejected_submission_can_be_replaced_with_another_rejection(
-    client: TestClient, png_bytes: bytes
+    client: TestClient, png_bytes: bytes, cropped_png_bytes: bytes, dark_png_bytes: bytes
 ) -> None:
     exam_id = publish_exam(client)
     response = client.post(
         f"/api/v1/exams/{exam_id}/submissions/batch",
         files=[
-            ("images", ("[cropped].png", png_bytes, "image/png")),
+            ("images", ("cropped.png", cropped_png_bytes, "image/png")),
             ("student_identifiers", (None, "A")),
         ],
     )
     submission = response.json()["items"][0]["submission"]
     replaced = client.patch(
         f"/api/v1/submissions/{submission['id']}/replace-image",
-        files={"image": ("[too_dark].png", png_bytes, "image/png")},
+        files={"image": ("dark.png", dark_png_bytes, "image/png")},
     )
     assert replaced.status_code == 200
     assert replaced.json()["quality_failure_reasons"] == ["TOO_DARK"]
     assert client.delete(f"/api/v1/submissions/{submission['id']}").status_code == 204
 
 
+def test_replacement_gate_failure_preserves_the_existing_submission(
+    client: TestClient,
+    cropped_png_bytes: bytes,
+    png_bytes: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    exam_id = publish_exam(client)
+    batch = client.post(
+        f"/api/v1/exams/{exam_id}/submissions/batch",
+        files=[
+            ("images", ("cropped.png", cropped_png_bytes, "image/png")),
+            ("student_identifiers", (None, "A")),
+        ],
+    )
+    submission = batch.json()["items"][0]["submission"]
+
+    class FailingGate:
+        def evaluate(self, _image: ImageInput) -> QualityGateResult:
+            raise RuntimeError("gate unavailable")
+
+    monkeypatch.setitem(
+        client.app.dependency_overrides,
+        main.get_image_quality_gate,
+        lambda: FailingGate(),
+    )
+    replaced = client.patch(
+        f"/api/v1/submissions/{submission['id']}/replace-image",
+        files={"image": ("valid.png", png_bytes, "image/png")},
+    )
+
+    assert replaced.status_code == 503
+    assert replaced.json()["code"] == "DEPENDENCY_UNAVAILABLE"
+    current = client.get(f"/api/v1/submissions/{submission['id']}").json()
+    assert current["quality_gate_status"] == "REJECTED"
+    assert current["quality_failure_reasons"] == ["CROPPED"]
+    assert client.get(submission["image_url"]).content == cropped_png_bytes
+
+
 def test_concurrent_replacements_commit_only_one_new_image(
-    tmp_path: Path, png_bytes: bytes, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, png_bytes: bytes, cropped_png_bytes: bytes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     database_engine = create_engine(
         f"sqlite:///{tmp_path / 'replace-race.db'}",
@@ -797,11 +852,7 @@ def test_concurrent_replacements_commit_only_one_new_image(
     monkeypatch.setitem(main.app.dependency_overrides, get_settings, lambda: settings)
 
     class BarrierGate:
-        def __init__(self) -> None:
-            self.barrier = Barrier(2)
-
         def evaluate(self, image: ImageInput) -> QualityGateResult:
-            self.barrier.wait(timeout=5)
             return QualityGateResult("1", "race-test", "APPROVED", (), {})
 
     with TestClient(main.app, raise_server_exceptions=False) as test_client:
@@ -809,7 +860,7 @@ def test_concurrent_replacements_commit_only_one_new_image(
         batch = test_client.post(
             f"/api/v1/exams/{exam_id}/submissions/batch",
             files=[
-                ("images", ("[cropped].png", png_bytes, "image/png")),
+                ("images", ("cropped.png", cropped_png_bytes, "image/png")),
                 ("student_identifiers", (None, "A")),
             ],
         )
@@ -838,6 +889,64 @@ def test_concurrent_replacements_commit_only_one_new_image(
         assert current["quality_gate_status"] == "APPROVED"
         assert len(list(settings.storage_root.iterdir())) == 1
 
+    database_engine.dispose()
+
+
+def test_upload_quality_evaluation_is_limited_to_one_per_process(
+    tmp_path: Path, png_bytes: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database_engine = create_engine(
+        f"sqlite:///{tmp_path / 'quality-gate-concurrency.db'}",
+        connect_args={"check_same_thread": False},
+    )
+    Base.metadata.create_all(database_engine)
+    test_sessions = sessionmaker(bind=database_engine, expire_on_commit=False)
+
+    def override_session() -> Generator[Session, None, None]:
+        with test_sessions() as session:
+            yield session
+
+    settings = Settings(storage_root=tmp_path / "storage")
+    monkeypatch.setattr(main, "storage", main.LocalImageStorage(settings.storage_root))
+    monkeypatch.setitem(main.app.dependency_overrides, get_session, override_session)
+    monkeypatch.setitem(main.app.dependency_overrides, get_settings, lambda: settings)
+    lock = Lock()
+    active_evaluations = 0
+    peak_evaluations = 0
+
+    class CountingGate:
+        def evaluate(self, _image: ImageInput) -> QualityGateResult:
+            nonlocal active_evaluations, peak_evaluations
+            with lock:
+                active_evaluations += 1
+                peak_evaluations = max(peak_evaluations, active_evaluations)
+            sleep(0.05)
+            with lock:
+                active_evaluations -= 1
+            return QualityGateResult("1", "concurrency-test", "APPROVED", (), {})
+
+    gate = CountingGate()
+    monkeypatch.setitem(main.app.dependency_overrides, main.get_image_quality_gate, lambda: gate)
+    start_requests = Barrier(2)
+
+    with TestClient(main.app, raise_server_exceptions=False) as setup_client:
+        exam_id = publish_exam(setup_client)
+
+        def upload(index: int) -> int:
+            with TestClient(main.app, raise_server_exceptions=False) as request_client:
+                start_requests.wait()
+                response = request_client.post(
+                    f"/api/v1/exams/{exam_id}/submissions",
+                    data={"student_identifier": f"SINTETICO-{index}"},
+                    files={"image": (f"scan-{index}.png", png_bytes, "image/png")},
+                )
+            return response.status_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            statuses = list(executor.map(upload, range(2)))
+
+    assert statuses == [201, 201]
+    assert peak_evaluations == 1
     database_engine.dispose()
 
 

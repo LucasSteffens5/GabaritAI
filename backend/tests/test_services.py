@@ -19,6 +19,12 @@ from gabaritai.services import (
 )
 
 
+def test_quality_gate_concurrency_defaults_to_one_and_requires_positive_value() -> None:
+    assert Settings().quality_gate_max_concurrency == 1
+    with pytest.raises(ValueError):
+        Settings(quality_gate_max_concurrency=0)
+
+
 def test_image_validation_uses_decoded_content_and_limits() -> None:
     buffer = BytesIO()
     Image.new("RGB", (32, 32), "white").save(buffer, format="PNG")

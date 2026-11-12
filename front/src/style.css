@@ -212,6 +212,7 @@ h2 { margin: 0; font-size: 21px; font-weight: 600; line-height: 1.19; }
 .submission-status { margin: 0; font-size: 14px; }
 .quality-reasons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; padding: 0; list-style: none; }
 .quality-reasons li { padding: 4px 10px; border: 1px solid var(--hairline); border-radius: 9999px; font-size: 14px; }
+.quality-guidance { margin: -8px 0 16px; }
 .submission-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .submission-actions .button-secondary { min-height: 44px; padding: 8px 14px; }
 .replacement-button { position: relative; overflow: hidden; cursor: pointer; }

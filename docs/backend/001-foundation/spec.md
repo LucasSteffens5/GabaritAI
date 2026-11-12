@@ -43,7 +43,7 @@ Login, multiusuário, implantação pública, PostgreSQL, implementação de buc
 
 Routers validam transporte, serviços coordenam transações e domínio valida regras; infraestrutura implementa persistência e storage. Sessões e streams devem ser fechados em sucesso e falha. Operações SQLAlchemy serão síncronas, sem bloquear handlers assíncronos com trabalho pesado.
 
-Configuração no Compose: `DATABASE_URL=sqlite:////data/gabaritai.db`, `STORAGE_ROOT=/data/uploads`, `API_HOST=0.0.0.0`, `API_PORT=8000`, `CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173`, `MAX_UPLOAD_BYTES=10485760`, `MAX_IMAGE_PIXELS=25000000`. O bind do servidor ocorre dentro do container e as portas publicadas são `127.0.0.1:8000` e `127.0.0.1:5173`. Dados residem em volume nomeado Docker; nenhum runtime ou dependência Python será instalado/executado no host. Fixar imagens e lockfile.
+Configuração no Compose: `DATABASE_URL=sqlite:////data/gabaritai.db`, `STORAGE_ROOT=/data/uploads`, `API_HOST=0.0.0.0`, `API_PORT=8000`, `CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173`, `MAX_UPLOAD_BYTES=10485760`, `MAX_IMAGE_PIXELS=25000000` e `QUALITY_GATE_MAX_CONCURRENCY=1`. O limite controla avaliações de qualidade simultâneas por processo. O bind do servidor ocorre dentro do container e as portas publicadas são `127.0.0.1:8000` e `127.0.0.1:5173`. Dados residem em volume nomeado Docker; nenhum runtime ou dependência Python será instalado/executado no host. Fixar imagens e lockfile.
 
 Sem autenticação nesta versão: banco e imagens são acessíveis ao operador local. Não anunciar acesso público nem configurar bind externo ou CORS curinga. Logs registram request ID, operação, IDs técnicos, duração e erro, sem nome do aluno, foto, payload ou caminho físico.
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, ImageDraw
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -50,5 +50,42 @@ def client(
 @pytest.fixture
 def png_bytes() -> bytes:
     buffer = BytesIO()
-    Image.new("RGB", (32, 32), "white").save(buffer, format="PNG")
+    photo = Image.new("RGB", (800, 1000), (65, 78, 63))
+    draw = ImageDraw.Draw(photo)
+    draw.rectangle((120, 70, 680, 930), fill=(245, 245, 240))
+    for line in range(7):
+        y = 135 + line * 95
+        draw.line((170, y, 630, y), fill=(35, 38, 42), width=7)
+        draw.line((170, y + 17, 540, y + 17), fill=(70, 75, 78), width=3)
+    for question in range(4):
+        for option in range(4):
+            x = 170 + option * 45
+            y = 175 + question * 155
+            draw.ellipse((x, y, x + 18, y + 18), outline=(20, 20, 20), width=2)
+    photo.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+@pytest.fixture
+def dark_png_bytes() -> bytes:
+    buffer = BytesIO()
+    photo = Image.new("RGB", (800, 1000), (210, 210, 210))
+    draw = ImageDraw.Draw(photo)
+    draw.rectangle((120, 70, 680, 930), fill=(60, 60, 60))
+    for line in range(7):
+        y = 135 + line * 95
+        draw.line((170, y, 630, y), fill=(20, 20, 20), width=7)
+        draw.line((170, y + 17, 540, y + 17), fill=(30, 30, 30), width=3)
+    photo.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+@pytest.fixture
+def cropped_png_bytes() -> bytes:
+    buffer = BytesIO()
+    photo = Image.new("RGB", (800, 1000), (65, 78, 63))
+    draw = ImageDraw.Draw(photo)
+    draw.rectangle((0, 70, 680, 930), fill=(245, 245, 240))
+    draw.line((70, 135, 630, 135), fill=(35, 38, 42), width=7)
+    photo.save(buffer, format="PNG")
     return buffer.getvalue()

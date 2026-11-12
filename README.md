@@ -134,4 +134,4 @@ O backend emitiu um aviso de depreciação de Starlette TestClient/httpx. Não h
 
 ## Configuração e escopo
 
-Os limites de upload, URL do banco, raiz de storage, origens CORS e portas publicadas são configuráveis por ambiente. O uso padrão é local e não tem autenticação; não publique as portas em interfaces externas. Modelos, dados e pesos não integram esta fundação. O trabalho de MLOps é executado sempre no Google Colab.
+Os limites de upload, URL do banco, raiz de storage, origens CORS, concorrência do quality gate e portas publicadas são configuráveis por ambiente. `QUALITY_GATE_MAX_CONCURRENCY` usa `1` por padrão e limita as avaliações simultâneas por processo. O uso padrão é local e não tem autenticação; não publique as portas em interfaces externas. Modelos, dados e pesos não integram esta fundação. O trabalho de MLOps é executado sempre no Google Colab.

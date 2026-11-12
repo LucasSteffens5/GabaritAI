@@ -268,6 +268,16 @@ function reasonLabel(reason: string): string {
   return labels[reason] ?? reason
 }
 
+function reasonGuidance(reasons: string[]): string {
+  const guidance: Record<string, string> = {
+    BAD_ANGLE: 'Fotografe de cima, com o celular paralelo à folha.',
+    TOO_DARK: 'Ilumine a folha por igual e evite sombras sobre as respostas.',
+    CROPPED: 'Inclua a folha inteira, com os quatro cantos e uma margem visível.',
+    DAMAGED_OR_BLURRY: 'Estabilize o celular e foque a câmera na folha.',
+  }
+  return [...new Set(reasons.map((reason) => guidance[reason]).filter(Boolean))].join(' ')
+}
+
 onBeforeUnmount(() => {
   for (const photo of pendingPhotos.value) URL.revokeObjectURL(photo.previewUrl)
 })
@@ -581,6 +591,9 @@ onBeforeUnmount(() => {
             {{ reasonLabel(reason) }}
           </li>
         </ul>
+        <p class="muted-copy quality-guidance">
+          {{ reasonGuidance(item.quality_failure_reasons) }}
+        </p>
         <p
           v-if="replacementErrors[item.id]"
           role="alert"
