@@ -27,7 +27,7 @@ def test_letterbox_produces_normalized_rgb_nchw_tensor() -> None:
 def test_letterbox_boxes_map_back_to_the_oriented_photo() -> None:
     image = Image.new("RGB", (200, 300), "white")
     _, transform = letterbox_image(image, image_size=1024)
-    original = np.array([[170.0, 256.0, 512.0, 768.0]], dtype=np.float32)
+    original = np.array([[17.0, 25.6, 150.0, 270.0]], dtype=np.float32)
     model_boxes = original * transform.scale
     model_boxes[:, [0, 2]] += transform.pad_left
     model_boxes[:, [1, 3]] += transform.pad_top

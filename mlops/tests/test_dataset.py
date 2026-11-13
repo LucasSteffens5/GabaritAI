@@ -29,7 +29,8 @@ def create_dataset(
             relative_image = Path("images") / f"exam-{group_index}" / f"page-{page_index}.png"
             image_path = root / relative_image
             image_path.parent.mkdir(parents=True, exist_ok=True)
-            Image.new("RGB", (200, 300), "white").save(image_path)
+            image_color = (group_index * 20, page_index * 40, 255)
+            Image.new("RGB", (200, 300), image_color).save(image_path)
 
             relative_label = Path("labels") / relative_image.relative_to("images").with_suffix(".txt")
             label_path = root / relative_label

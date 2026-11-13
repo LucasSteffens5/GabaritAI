@@ -18,5 +18,5 @@ def test_colab_notebook_is_valid_and_exposes_separate_pipeline_stages() -> None:
     assert any('"freeze"' in cell for cell in code_cells)
     assert any('"export"' in cell for cell in code_cells)
     assert any('"parity"' in cell for cell in code_cells)
-    assert any('"split", "test"' in cell for cell in code_cells)
+    assert any('"--split", "test"' in cell for cell in code_cells)
     assert any('"release"' in cell for cell in code_cells)
