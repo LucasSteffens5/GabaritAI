@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "alembic>=1.15,<2",
   "fastapi>=0.115,<1",
+  "opencv-python-headless>=4.11,<5",
   "pillow>=11.1,<12",
   "pydantic-settings>=2.8,<3",
   "python-multipart>=0.0.20,<1",

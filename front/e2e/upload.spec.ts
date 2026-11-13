@@ -1,16 +1,34 @@
 import { expect, test } from '@playwright/test'
 
-async function makePng(page: import('@playwright/test').Page): Promise<Buffer> {
-  const base64 = await page.evaluate(() => {
+async function makePng(
+  page: import('@playwright/test').Page,
+  issue: 'valid' | 'dark' | 'cropped' | 'angle' | 'blurry' = 'valid',
+): Promise<Buffer> {
+  const base64 = await page.evaluate((imageIssue) => {
     const canvas = document.createElement('canvas')
-    canvas.width = 32
-    canvas.height = 32
+    canvas.width = 800
+    canvas.height = 1000
     const context = canvas.getContext('2d')
     if (!context) throw new Error('Canvas is unavailable')
-    context.fillStyle = '#ffffff'
-    context.fillRect(0, 0, 32, 32)
+    context.fillStyle = imageIssue === 'dark' ? '#d2d2d2' : '#414e3f'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    if (imageIssue === 'angle') {
+      context.save()
+      context.translate(400, 500)
+      context.rotate(15 * Math.PI / 180)
+      context.translate(-400, -500)
+    }
+    context.filter = imageIssue === 'blurry' ? 'blur(4px)' : 'none'
+    context.fillStyle = imageIssue === 'dark' ? '#3c3c3c' : '#f5f5f0'
+    context.fillRect(imageIssue === 'cropped' ? 0 : 120, 70, imageIssue === 'cropped' ? 680 : 560, 860)
+    context.fillStyle = '#23262a'
+    for (let line = 0; line < 7; line += 1) {
+      context.fillRect(170, 135 + line * 95, 460, 7)
+      context.fillRect(170, 152 + line * 95, 370, 3)
+    }
+    if (imageIssue === 'angle') context.restore()
     return canvas.toDataURL('image/png').split(',')[1]
-  })
+  }, issue)
   return Buffer.from(base64, 'base64')
 }
 
@@ -21,8 +39,10 @@ async function makeReviewScan(page: import('@playwright/test').Page): Promise<Bu
     canvas.height = 1600
     const context = canvas.getContext('2d')
     if (!context) throw new Error('Canvas is unavailable')
-    context.fillStyle = '#ffffff'
+    context.fillStyle = '#414e3f'
     context.fillRect(0, 0, canvas.width, canvas.height)
+    context.fillStyle = '#f5f5f0'
+    context.fillRect(120, 70, 960, 1460)
     context.fillStyle = '#1d1d1f'
     context.font = '48px sans-serif'
     for (let question = 1; question <= 10; question += 1) {
@@ -51,6 +71,10 @@ test('uploads a mixed batch, replaces a rejected photo, and removes another', as
   await page.getByRole('link', { name: 'Enviar fotos' }).click()
   await expect(page).toHaveURL(new RegExp(`/upload\\?examId=${exam.id}`))
   const goodPng = await makePng(page)
+  const darkPng = await makePng(page, 'dark')
+  const croppedPng = await makePng(page, 'cropped')
+  const angledPng = await makePng(page, 'angle')
+  const blurryPng = await makePng(page, 'blurry')
   const transfer = await page.evaluateHandle((base64) => {
     const binary = atob(base64)
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0))
@@ -60,8 +84,10 @@ test('uploads a mixed batch, replaces a rejected photo, and removes another', as
   }, goodPng.toString('base64'))
   await page.locator('.upload-dropzone').dispatchEvent('drop', { dataTransfer: transfer })
   await page.getByLabel('Selecionar fotos').setInputFiles([
-    { name: '[too_dark].png', mimeType: 'image/png', buffer: goodPng },
-    { name: '[cropped].png', mimeType: 'image/png', buffer: goodPng },
+    { name: 'dark.png', mimeType: 'image/png', buffer: darkPng },
+    { name: 'cropped.png', mimeType: 'image/png', buffer: croppedPng },
+    { name: 'angle.png', mimeType: 'image/png', buffer: angledPng },
+    { name: 'blurry.png', mimeType: 'image/png', buffer: blurryPng },
     { name: 'inválida.png', mimeType: 'image/png', buffer: Buffer.from('corrompida') },
   ])
   const identifiers = page.locator('input[aria-label^="Identificador do aluno para"]')
@@ -69,6 +95,8 @@ test('uploads a mixed batch, replaces a rejected photo, and removes another', as
   await identifiers.nth(1).fill('Aluno B')
   await identifiers.nth(2).fill('Aluno C')
   await identifiers.nth(3).fill('Aluno D')
+  await identifiers.nth(4).fill('Aluno E')
+  await identifiers.nth(5).fill('Aluno F')
   await page.getByRole('button', { name: 'Enviar lote' }).click()
 
   const approved = page.getByRole('region', { name: 'Prontas para Correção' })
@@ -76,8 +104,14 @@ test('uploads a mixed batch, replaces a rejected photo, and removes another', as
   await expect(approved).toContainText('Aluno A')
   await expect(rejected).toContainText('Muito escura')
   await expect(rejected).toContainText('Cortada')
+  await expect(rejected).toContainText('Ilumine a folha por igual')
+  await expect(rejected).toContainText('Inclua a folha inteira')
+  await expect(rejected).toContainText('Ângulo ruim')
+  await expect(rejected).toContainText('Fotografe de cima, com o celular paralelo à folha.')
+  await expect(rejected).toContainText('Danificada ou borrada')
+  await expect(rejected).toContainText('Estabilize o celular e foque a câmera na folha.')
   await expect(identifiers).toHaveCount(1)
-  await expect(identifiers.first()).toHaveValue('Aluno D')
+  await expect(identifiers.first()).toHaveValue('Aluno F')
   await page.reload()
   await expect(rejected).toContainText('Aluno B')
 
@@ -97,7 +131,8 @@ test('uploads a mixed batch, replaces a rejected photo, and removes another', as
   await expect(approved).toContainText('Aluno B')
   await expect(rejected).not.toContainText('Aluno B')
 
-  await rejected.getByRole('button', { name: 'Excluir', exact: true }).first().click()
+  const croppedCard = rejected.locator('article').filter({ hasText: 'Aluno C' })
+  await croppedCard.getByRole('button', { name: 'Excluir', exact: true }).click()
   await page.getByRole('button', { name: 'Confirmar exclusão' }).click()
   await expect(rejected).not.toContainText('Aluno C')
   await expect(page.getByRole('heading', { name: 'Reprovadas no Quality Gate' })).toBeFocused()
@@ -119,13 +154,14 @@ test('keeps a batch selected and refreshes the list after a lost response', asyn
   })
   await request.post(`${api}/exams/${exam.id}/publish`)
   const png = await makePng(page)
-  const legacy = await request.post(`${api}/exams/${exam.id}/submissions`, {
+  const existing = await request.post(`${api}/exams/${exam.id}/submissions`, {
     multipart: {
       student_identifier: 'Aluno legado',
       image: { name: 'legado.png', mimeType: 'image/png', buffer: png },
     },
   })
-  expect(legacy.status()).toBe(201)
+  expect(existing.status()).toBe(201)
+  expect((await existing.json()).quality_gate_status).toBe('APPROVED')
   let serverAcceptedRequest = 0
   await page.route('**/api/v1/exams/*/submissions/batch', async (route) => {
     await route.fetch()
@@ -134,7 +170,7 @@ test('keeps a batch selected and refreshes the list after a lost response', asyn
   })
 
   await page.goto(`/upload?examId=${exam.id}`)
-  await expect(page.getByRole('region', { name: 'Aguardando avaliação' })).toContainText('Aluno legado')
+  await expect(page.getByRole('region', { name: 'Prontas para Correção' })).toContainText('Aluno legado')
   await page.getByLabel('Selecionar fotos').setInputFiles({
     name: 'resultado-incerto.png',
     mimeType: 'image/png',
@@ -241,9 +277,10 @@ test('shows persistent results and an auditable student mirror', async ({ page, 
     const body = await uploaded.json() as { items: { submission: { id: string } }[] }
     submissionIds.push(body.items[0].submission.id)
   }
+  const darkPng = await makePng(page, 'dark')
   const rejectedUpload = await request.post(`${api}/exams/${exam.id}/submissions/batch`, {
     multipart: {
-      images: { name: '[too_dark].png', mimeType: 'image/png', buffer: png },
+      images: { name: 'reprovada.png', mimeType: 'image/png', buffer: darkPng },
       student_identifiers: 'Aluno reprovado',
     },
   })

@@ -93,14 +93,14 @@ def test_grade_batch_rejects_a_draft_exam(client: TestClient) -> None:
 
 
 def test_grade_batch_retry_does_not_create_duplicate_answers(
-    client: TestClient, png_bytes: bytes
+    client: TestClient, png_bytes: bytes, dark_png_bytes: bytes
 ) -> None:
     exam_id = published_exam(client, 2)
     uploaded = client.post(
         f"/api/v1/exams/{exam_id}/submissions/batch",
         files=[
             ("images", ("approved.png", png_bytes, "image/png")),
-            ("images", ("rejected-[too_dark].png", png_bytes, "image/png")),
+            ("images", ("rejected.png", dark_png_bytes, "image/png")),
             ("student_identifiers", (None, "aluno-aprovado")),
             ("student_identifiers", (None, "aluno-reprovado")),
         ],

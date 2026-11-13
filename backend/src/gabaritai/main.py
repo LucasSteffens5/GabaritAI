@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import RequestResponseEndpoint
@@ -44,7 +45,7 @@ from gabaritai.schemas import (
 from gabaritai.services import (
     IImageQualityGate,
     LocalImageStorage,
-    StubImageQualityGate,
+    OpenCVImageQualityGate,
     list_exams,
     list_submissions,
     publish_exam,
@@ -287,70 +288,8 @@ def exam_publish(exam_id: UUID, session: Session = Depends(get_session)) -> Exam
     return exam_detail(publish_exam(session, str(exam_id)))
 
 
-@app.post("/api/v1/exams/{exam_id}/submissions", response_model=SubmissionDetail, status_code=201)
-async def submission_create(
-    exam_id: UUID,
-    student_identifier: str = Form(min_length=1, max_length=200),
-    image: UploadFile = File(...),
-    session: Session = Depends(get_session),
-    app_settings: Settings = Depends(get_settings),
-) -> SubmissionDetail:
-    exam = session.get(Exam, str(exam_id))
-    if exam is None:
-        raise ApiError(404, "NOT_FOUND", "Prova não encontrada.")
-    if exam.status != "PUBLISHED":
-        raise ApiError(
-            409, "STATE_CONFLICT", "A prova precisa estar publicada para receber envios."
-        )
-    try:
-        content = await image.read(app_settings.max_upload_bytes + 1)
-    finally:
-        await image.close()
-    from gabaritai.services import validate_image
-
-    media_type = validate_image(content, image.content_type, app_settings)
-    student_identifier = student_identifier.strip()
-    if not student_identifier:
-        raise ApiError(422, "VALIDATION_ERROR", "Informe o nome ou identificador do aluno.")
-    saved = storage.save(content, media_type)
-    submission = Submission(
-        exam_id=exam.id,
-        student_identifier=student_identifier,
-        image_key=saved.key,
-        quality_gate_status="PENDING",
-        quality_failure_reasons=[],
-        grading_status="PENDING_AI",
-    )
-    session.add(submission)
-    try:
-        session.commit()
-        session.refresh(submission)
-    except Exception:
-        session.rollback()
-        try:
-            storage.delete(saved.key)
-        except Exception:
-            logger.exception(
-                "Failed to clean up stored image key %s after database failure", saved.key
-            )
-        raise
-    return SubmissionDetail(
-        id=submission.id,
-        exam_id=submission.exam_id,
-        student_identifier=submission.student_identifier,
-        image_url=f"/api/v1/submissions/{submission.id}/image",
-        quality_gate_status=submission.quality_gate_status,
-        quality_failure_reasons=submission.quality_failure_reasons,
-        grading_status=submission.grading_status,
-        final_grade=submission.final_grade,
-        created_at=submission.created_at,
-        updated_at=submission.updated_at,
-        answers=[],
-    )
-
-
 def get_image_quality_gate() -> IImageQualityGate:
-    return StubImageQualityGate()
+    return OpenCVImageQualityGate()
 
 
 def get_submission_upload_service(
@@ -358,6 +297,30 @@ def get_submission_upload_service(
     app_settings: Settings = Depends(get_settings),
 ) -> SubmissionUploadService:
     return SubmissionUploadService(storage, gate, app_settings)
+
+
+@app.post("/api/v1/exams/{exam_id}/submissions", response_model=SubmissionDetail, status_code=201)
+async def submission_create(
+    exam_id: UUID,
+    student_identifier: str = Form(min_length=1, max_length=200),
+    image: UploadFile = File(...),
+    session: Session = Depends(get_session),
+    uploads: SubmissionUploadService = Depends(get_submission_upload_service),
+) -> SubmissionDetail:
+    try:
+        item = await run_in_threadpool(
+            uploads.create,
+            session,
+            str(exam_id),
+            student_identifier,
+            SubmissionImage(image.file, image.content_type, image.filename),
+        )
+    finally:
+        await image.close()
+    return SubmissionDetail(
+        **submission_summary(item).model_dump(),
+        answers=[],
+    )
 
 
 def submission_summary(item: Submission) -> SubmissionSummary:
@@ -436,7 +399,7 @@ async def submission_batch(
             (SubmissionImage(image.file, image.content_type, image.filename), identifier)
             for image, identifier in zip(images, identifiers, strict=True)
         ]
-        saved, errors = uploads.batch(session, str(exam_id), entries)
+        saved, errors = await run_in_threadpool(uploads.batch, session, str(exam_id), entries)
     finally:
         await form.close()
 
@@ -484,7 +447,8 @@ async def submission_replace_image(
         image = form.get("image")
         if not isinstance(image, StarletteUploadFile) or len(form.multi_items()) != 1:
             raise ApiError(422, "VALIDATION_ERROR", "Envie uma única foto para substituição.")
-        item = uploads.replace_image(
+        item = await run_in_threadpool(
+            uploads.replace_image,
             session,
             str(submission_id),
             SubmissionImage(image.file, image.content_type, image.filename),

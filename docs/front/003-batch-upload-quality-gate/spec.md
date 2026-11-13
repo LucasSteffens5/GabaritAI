@@ -3,8 +3,8 @@
 - **ID:** FRONT-003
 - **Status:** concluída
 - **Responsável:** Front
-- **Última atualização:** 2026-11-11
-- **Relacionadas:** [FRONT-001](../001-foundation/spec.md) · [FRONT-002](../002-exam-management/spec.md) · [BACKEND-003](../../backend/003-batch-upload-quality-gate/spec.md)
+- **Última atualização:** 2026-11-12
+- **Relacionadas:** [FRONT-001](../001-foundation/spec.md) · [FRONT-002](../002-exam-management/spec.md) · [BACKEND-003](../../backend/003-batch-upload-quality-gate/spec.md) · [BACKEND-006](../../backend/006-real-image-quality-gate/spec.md)
 
 ## Objetivo
 
@@ -30,6 +30,7 @@ A rota `/upload` é provisória. O professor ainda não consegue preparar um lot
 - **REQ-004** — Mostrar as imagens persistidas em **Prontas para Correção** (`APPROVED`) e **Reprovadas no Quality Gate** (`REJECTED`). Exibir **Aguardando avaliação** para registros legados `PENDING`. Oferecer **Carregar mais** enquanto houver páginas. Se houver contagem parcial, identificá-la como quantidade carregada.
 - **REQ-005** — Mostrar todos os motivos retornados pelo backend em badges textuais. Para reprovadas, oferecer **Ampliar foto** em diálogo, **Reenviar foto** com progresso e **Excluir** com confirmação. Na substituição, atualizar a miniatura e mover o cartão de acordo com o resultado. Em falha, manter o cartão e apresentar a mensagem junto à ação.
 - **REQ-006** — Usar o shell, as superfícies claras, as bordas finas, a tipografia e o Action Blue existentes. Exibir a folha inteira nas miniaturas, preservando proporção e reservando espaço para evitar saltos. Usar grade mobile-first com uma coluna até 640 px e seguir os breakpoints do guia. Garantir rótulos, teclado, foco visível, alvos de 44 × 44 px e anúncios de estado. Diálogos têm título, fechamento por Escape e retorno de foco. Se o cartão sair da seção, focar o próximo cartão ou o título da seção.
+- **REQ-007** — Para cada motivo de reprovação recebido da API, exibir orientação curta e acionável junto ao badge. Recomendar enquadrar a folha inteira com os quatro cantos visíveis, fotografar de cima com o celular paralelo à folha, iluminar sem sombras ou estabilizar e focar a câmera. Preservar a ação de substituir a foto e os anúncios acessíveis de estado.
 
 ## Contratos e interfaces
 
@@ -51,6 +52,7 @@ Encapsular `XMLHttpRequest` no cliente para POST e PATCH e reutilizar a taxonomi
 - **AC-003** — Em lote misto, mostrar as fotos salvas nas seções corretas e manter só o arquivo inválido no formulário, com identificador e mensagem. Simular falha de resposta e conferir a atualização da lista antes do reenvio.
 - **AC-004** — Consultar registros legados, carregar uma nova página e trocar de prova durante uma consulta. Conferir os badges, a imagem ampliada e seu fechamento por teclado, a mudança de seção após reenvio e a exclusão com confirmação.
 - **AC-005** — Verificar foco, rótulos, anúncios, alvos de toque e ausência de rolagem horizontal a 320 px e nos breakpoints do guia. Cobrir o fluxo com fotos sintéticas e API real no Compose, inspecionar chunks e registrar uma medição Lighthouse da triagem.
+- **AC-006** — Em reprovações por ângulo, escuridão, corte e desfoque, mostrar a orientação correspondente junto ao motivo. Após reenviar uma foto aprovada, remover o cartão da seção de reprovadas, mostrar em **Prontas para Correção** e comunicar o resultado sem perder o foco do usuário.
 
 ## Dependências
 

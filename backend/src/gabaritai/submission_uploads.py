@@ -1,11 +1,12 @@
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from threading import BoundedSemaphore
 from typing import BinaryIO
 
 from sqlalchemy.orm import Session
 
-from gabaritai.config import Settings
+from gabaritai.config import Settings, get_settings
 from gabaritai.models import Exam, Submission, new_id, utc_now
 from gabaritai.schemas import ApiError, BatchSubmissionError
 from gabaritai.services import (
@@ -19,6 +20,7 @@ from gabaritai.services import (
 )
 
 logger = logging.getLogger(__name__)
+quality_gate_limiter = BoundedSemaphore(get_settings().quality_gate_max_concurrency)
 
 
 @dataclass(frozen=True)
@@ -36,7 +38,8 @@ class SubmissionUploadService:
 
     def _evaluate(self, content: bytes, media_type: str, filename: str | None) -> QualityGateResult:
         try:
-            result = self.gate.evaluate(ImageInput(content, media_type, "1", filename))
+            with quality_gate_limiter:
+                result = self.gate.evaluate(ImageInput(content, media_type, "1", filename))
             return validate_quality_result(result)
         except Exception as error:
             raise ApiError(
@@ -59,6 +62,40 @@ class SubmissionUploadService:
                 409, "STATE_CONFLICT", "A prova precisa estar publicada para receber envios."
             )
         return exam
+
+    def create(
+        self, session: Session, exam_id: str, student_identifier: str, image: SubmissionImage
+    ) -> Submission:
+        self._published_exam(session, exam_id)
+        session.rollback()
+        identifier = student_identifier.strip()
+        if not 1 <= len(identifier) <= 200:
+            raise ApiError(422, "VALIDATION_ERROR", "Informe o identificador do aluno.")
+
+        content = image.file.read(self.settings.max_upload_bytes + 1)
+        media_type = validate_image(content, image.media_type, self.settings)
+        result = self._evaluate(content, media_type, image.filename)
+        stored = self.storage.save(content, media_type)
+        try:
+            begin_write(session)
+            exam = self._published_exam(session, exam_id)
+            submission = Submission(
+                id=new_id(),
+                exam_id=exam.id,
+                student_identifier=identifier,
+                image_key=stored.key,
+                quality_gate_status=result.status,
+                quality_failure_reasons=list(result.failure_reasons),
+                grading_status="PENDING_AI",
+            )
+            session.add(submission)
+            session.commit()
+            session.refresh(submission)
+        except Exception:
+            session.rollback()
+            self._remove_file(stored.key)
+            raise
+        return submission
 
     @staticmethod
     def _editable_submission(session: Session, submission_id: str) -> Submission:

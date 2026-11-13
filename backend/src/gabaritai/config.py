@@ -15,8 +15,11 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     max_upload_bytes: int = 10 * 1024 * 1024
     max_image_pixels: int = 25_000_000
+    quality_gate_max_concurrency: int = 1
 
-    @field_validator("max_upload_bytes", "max_image_pixels", "api_port")
+    @field_validator(
+        "max_upload_bytes", "max_image_pixels", "api_port", "quality_gate_max_concurrency"
+    )
     @classmethod
     def positive_limits(cls, value: int) -> int:
         if value <= 0:

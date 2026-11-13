@@ -4,6 +4,13 @@
 
 ## Tarefas
 
+- [x] **F04 — Orientar o professor na correção das fotos reprovadas**
+  - **Status:** concluída
+  - **Atende:** REQ-007, AC-006
+  - **Depende de:** [BACKEND-006](../../backend/006-real-image-quality-gate/spec.md).
+  - **Verificação:** Playwright usa imagens sintéticas reprovadas por ângulo, escuridão, enquadramento e desfoque. Conferir badges, instruções correspondentes, substituição por foto aprovada, atualização de seção, anúncio de estado e foco.
+  - **Resultado:** instruções por motivo adicionadas junto aos badges e conferidas por teclado. Playwright com backend real passou (11 testes); Vitest (25), typecheck, lint e build passaram no Compose.
+
 - [x] **F01 — Integrar a navegação, a preparação do lote e o progresso**
   - **Status:** concluída
   - **Atende:** REQ-001, REQ-002, REQ-003, AC-001, AC-002, AC-003
