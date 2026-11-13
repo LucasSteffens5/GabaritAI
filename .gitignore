@@ -9,6 +9,15 @@
 /artifacts/
 /backups/
 /data/
+/mlops/data/
+/mlops/datasets/
+/mlops/runs/
+/mlops/weights/
+/mlops/artifacts/
+/mlops/**/dataset_manifest.json
+/mlops/**/*.pt
+/mlops/**/*.onnx
+/mlops/**/*.engine
 /backend/var/
 **/.venv/
 **/__pycache__/

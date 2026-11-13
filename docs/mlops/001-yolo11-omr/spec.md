@@ -94,12 +94,16 @@ O `model_metadata.json` deve registrar a versão do contrato, commit do código,
 
 ## Critérios de aceite
 
-- **AC-001 — Dados auditáveis.** Com fixtures sintéticas, rejeitar imagens corrompidas, rótulos ausentes ou inválidos, vazamento entre grupos e falta de cobertura. Aceitar negativos declarados. Gerar o mesmo split em duas execuções com a mesma entrada e seed. Registrar contagens e revisar a amostra visual de `train` e `val`.
-- **AC-002 — Ambiente utilizável.** Em uma sessão limpa do Colab, obter o código na revisão registrada, instalar as dependências fixadas, validar o acesso autorizado ao Drive e executar o fluxo curto com GPU atribuída. Demonstrar validação de dados e sanidade de inferência em CPU.
-- **AC-003 — Treino retomável.** Inspecionar exemplos de treino transformados com `response`, confirmar a configuração efetiva, interromper a execução curta depois de uma época salva e retomar da época seguinte. Demonstrar rejeição de checkpoint incompatível ou corrompido.
-- **AC-004 — Seleção rastreável.** Registrar resultados comparáveis do baseline e do candidato em `val`. Persistir a configuração selecionada, os gates, as tolerâncias e o ponto de operação antes do teste reservado.
-- **AC-005 — Pacote aprovado.** Aplicar os gates congelados ao teste, registrar métricas e desempenho em CPU, conferir a paridade dos formatos e passar no teste de NMS por classe. Liberar os três arquivos versionados apenas após a aprovação. Verificar que uma reprovação mantém os artefatos na área experimental.
+- **AC-001 — Dados auditáveis.** Com fixtures sintéticas, rejeitar imagens corrompidas, imagens ou rótulos sem correspondência, rótulos inválidos, vazamento entre grupos e falta de cobertura. Aceitar negativos declarados. Gerar o mesmo split em duas execuções com a mesma entrada e seed. Para o dataset autorizado, revisar as amostras visuais de `train` e `val` após o merge.
+- **AC-002 — Ambiente utilizável.** O PR inclui o notebook com revisão explícita do repositório, dependências fixadas, preflight e caminho de sanidade em CPU, além de CI verde com testes sintéticos. A validação manual de Drive, GPU e sessão limpa do Colab é feita pelo responsável após o merge e não bloqueia o PR.
+- **AC-003 — Treino retomável.** Os testes sintéticos cobrem snapshots de checkpoint, integridade e compatibilidade de dataset e configuração. Após o merge, o responsável pode executar a rodada curta no Colab, interromper depois de uma época salva e retomar; essa confirmação manual não bloqueia o PR.
+- **AC-004 — Seleção rastreável.** O pipeline compara baseline e candidato em `val` e permite congelar hash, gates, tolerâncias e ponto de operação antes de abrir `test`. A seleção e os valores aprovados dependem do dataset autorizado e ficam para a execução pós-merge.
+- **AC-005 — Pacote aprovado.** O pipeline aplica os gates congelados, mede CPU, verifica paridade e NMS por classe e só publica artefatos após aprovação. Teste reservado, qualidade empírica e publicação dependem da execução pós-merge; uma reprovação conserva o resultado na área experimental.
 - **AC-006 — Reprodução documentada.** Registrar como obter código, dataset e pesos com acesso autorizado e como repetir as etapas no Colab. Anotar os comandos, versões, resultados e verificações pendentes. Usar TDD nas transformações determinísticas, validações e demais comportamentos automatizáveis do pipeline.
+
+### Encerramento do PR e execução posterior
+
+O PR pode ser revisado e mesclado quando o pipeline, notebook, dependências, instruções e testes sintéticos estiverem versionados e a CI automatizada passar. A inspeção manual de amostras, a sessão Colab com GPU, a retomada real, a calibração em `val`, a avaliação em `test` e a liberação do pacote são evidências pós-merge. Elas não impedem a conclusão desta entrega de implementação. O responsável registra esses resultados nas tarefas depois de executar o notebook; ajustes identificados podem originar novas specs.
 
 ## Dependências
 

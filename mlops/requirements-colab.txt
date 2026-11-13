@@ -1,0 +1,9 @@
+# Colab provides the CUDA-matched PyTorch and torchvision build. Keep those runtime packages unchanged.
+ultralytics==8.4.212
+numpy==2.5.4
+Pillow==13.0.0
+PyYAML==6.0.3
+onnx==1.23.2
+onnxruntime==1.32.0
+onnxslim==0.1.99
+psutil==7.2.2
