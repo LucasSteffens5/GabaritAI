@@ -6,5 +6,4 @@ Documente nesta área conjuntos de dados, treinamento, avaliação, publicação
 
 | ID | Funcionalidade | Status | Documentação |
 | --- | --- | --- | --- |
-
-Adicione uma linha por funcionalidade. Exemplo de formato: `001 | Nome da funcionalidade | rascunho | 001-nome/spec.md`. Os exemplos dos modelos são ilustrativos e não representam demandas aprovadas.
+| MLOPS-001 | Spec 07 — Pipeline de treinamento YOLO11 para OMR | rascunho | [Spec](001-yolo11-omr/spec.md) · [Tarefas](001-yolo11-omr/tasks.md) |
