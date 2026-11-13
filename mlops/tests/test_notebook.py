@@ -14,6 +14,7 @@ def test_colab_notebook_is_valid_and_exposes_separate_pipeline_stages() -> None:
     assert any("CODE_REF = \"REPLACE_WITH_MERGED_COMMIT_SHA\"" in cell for cell in code_cells)
     assert any('"validate"' in cell and "dataset_manifest.json" in cell for cell in code_cells)
     assert any('"--device", "cpu"' in cell for cell in code_cells)
+    assert any("requirements-test.txt" in cell and "pytest" in cell for cell in code_cells)
     assert any("def train_run" in cell for cell in code_cells)
     assert any('"freeze"' in cell for cell in code_cells)
     assert any('"export"' in cell for cell in code_cells)
