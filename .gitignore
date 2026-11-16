@@ -6,6 +6,7 @@
 *.code-workspace
 
 # Local-only exam data and container artifacts
+/BaseProvasBruta/
 /artifacts/
 /backups/
 /data/
@@ -35,3 +36,17 @@
 .env
 .env.*
 !.env.example
+
+# macOS metadata and Finder artifacts
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+Icon?
+.Spotlight-V100/
+.Trashes/
+.fseventsd/
+.TemporaryItems/
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.DocumentRevisions-V100/
