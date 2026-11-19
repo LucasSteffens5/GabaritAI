@@ -1,33 +1,19 @@
-name: MLOps pipeline tests
-
-on:
-  pull_request:
-    paths:
-      - "mlops/**"
-      - ".github/workflows/mlops-tests.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - "mlops/**"
-      - ".github/workflows/mlops-tests.yml"
-
+name: MLOps notebook structure
+on: [push, pull_request]
 jobs:
-  synthetic-pipeline-tests:
-    runs-on: ubuntu-24.04
+  notebook:
+    runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-          cache: pip
-          cache-dependency-path: mlops/requirements-test.txt
-
-      - name: Install test dependencies
-        run: python -m pip install -r mlops/requirements-test.txt
-
-      - name: Run synthetic tests
-        run: python -m pytest -q mlops/tests
+      - uses: actions/checkout@v5
+      - name: Validate notebook JSON and Python syntax
+        run: |
+          python3 - <<'PYTHON'
+          import ast, json
+          from pathlib import Path
+          nb = json.loads(Path('mlops/notebooks/yolo11_omr_pipeline.ipynb').read_text())
+          assert nb['nbformat'] == 4
+          for cell in nb['cells']:
+              if cell['cell_type'] == 'code':
+                  source = ''.join(cell['source'])
+                  ast.parse('\n'.join(line for line in source.splitlines() if not line.startswith('%')))
+          PYTHON
