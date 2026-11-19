@@ -5,6 +5,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          lfs: true
       - name: Validate notebook JSON and Python syntax
         run: |
           python3 - <<'PYTHON'
@@ -15,5 +17,5 @@ jobs:
           for cell in nb['cells']:
               if cell['cell_type'] == 'code':
                   source = ''.join(cell['source'])
-                  ast.parse('\n'.join(line for line in source.splitlines() if not line.startswith('%')))
+                  ast.parse('\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(('%', '!'))))
           PYTHON
