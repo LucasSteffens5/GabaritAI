@@ -12,10 +12,14 @@ jobs:
           python3 - <<'PYTHON'
           import ast, json
           from pathlib import Path
-          nb = json.loads(Path('mlops/notebooks/yolo11_omr_pipeline.ipynb').read_text())
-          assert nb['nbformat'] == 4
-          for cell in nb['cells']:
-              if cell['cell_type'] == 'code':
-                  source = ''.join(cell['source'])
-                  ast.parse('\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(('%', '!'))))
+          notebooks = sorted(Path('mlops/notebooks').glob('*.ipynb'))
+          assert notebooks, 'No notebooks found'
+          for path in notebooks:
+              nb = json.loads(path.read_text())
+              assert nb['nbformat'] == 4, path
+              for index, cell in enumerate(nb['cells']):
+                  if cell['cell_type'] == 'code':
+                      source = ''.join(cell['source'])
+                      ast.parse('\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(('%', '!'))), filename=f'{path}:cell-{index}')
+              print(f'{path}: JSON and Python syntax OK')
           PYTHON
