@@ -1,0 +1,25 @@
+name: MLOps notebook structure
+on: [push, pull_request]
+jobs:
+  notebook:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - name: Validate notebook JSON and Python syntax
+        run: |
+          python3 - <<'PYTHON'
+          import ast, json
+          from pathlib import Path
+          notebooks = sorted(Path('mlops/notebooks').glob('*.ipynb'))
+          assert notebooks, 'No notebooks found'
+          for path in notebooks:
+              nb = json.loads(path.read_text())
+              assert nb['nbformat'] == 4, path
+              for index, cell in enumerate(nb['cells']):
+                  if cell['cell_type'] == 'code':
+                      source = ''.join(cell['source'])
+                      ast.parse('\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(('%', '!'))), filename=f'{path}:cell-{index}')
+              print(f'{path}: JSON and Python syntax OK')
+          PYTHON

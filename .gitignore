@@ -6,9 +6,19 @@
 *.code-workspace
 
 # Local-only exam data and container artifacts
+/BaseProvasBruta/
 /artifacts/
 /backups/
 /data/
+/mlops/data/
+/mlops/datasets/
+/mlops/runs/
+/mlops/weights/
+/mlops/artifacts/
+/mlops/**/dataset_manifest.json
+/mlops/**/*.pt
+/mlops/**/*.onnx
+/mlops/**/*.engine
 /backend/var/
 **/.venv/
 **/__pycache__/
@@ -26,3 +36,21 @@
 .env
 .env.*
 !.env.example
+
+# macOS metadata and Finder artifacts
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+Icon?
+.Spotlight-V100/
+.Trashes/
+.fseventsd/
+.TemporaryItems/
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.DocumentRevisions-V100/
+
+/mlops/dataset_v0/
+
+/mlops/dataset_v0.zip
