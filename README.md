@@ -1,11 +1,15 @@
 # GabaritAI
 
-Protótipo local para correção de provas de múltipla escolha. Front e backend são desenvolvidos, instalados e verificados em Docker Compose. MLOps executa sempre no Google Colab; o código Python reutilizável fica em `mlops/` e os experimentos são descritos em `docs/mlops/`.
+Protótipo local para correção de provas de múltipla escolha. Front e backend são desenvolvidos, instalados e verificados em Docker Compose. Os fluxos de MLOps são descritos em `docs/mlops/` e podem usar Colab, Docker local com GPU ou ambos, conforme a spec. MLOPS-001 mantém seu notebook autossuficiente no Colab; MLOPS-002 adiciona uma pipeline compartilhada para Colab e GPU local.
 
 ## Requisitos
 
 - Docker Desktop com engine Linux e Docker Compose v2.
 - PowerShell no Windows para os comandos abaixo. Não instale Python, Node.js, npm ou uv no computador para trabalhar neste projeto.
+
+## Treinamento de modelos
+
+O treinamento local usa Docker Compose e não requer Python no Windows. Consulte [MLOps — treinamento Colab e GPU local](mlops/README.md) para pré-requisitos, retomada e persistência.
 
 ## Iniciar front e backend
 

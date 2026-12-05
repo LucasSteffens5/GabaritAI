@@ -1,0 +1,27 @@
+run_id: yolo11m-two-stage-baseline-v1
+model: yolo11m.pt
+workflow: two_stage
+recipe: baseline
+dataset: /data/dataset
+output: /runs
+seed: 42
+runtime:
+  device: auto
+  batch: 2
+  workers: 2
+  amp: true
+  cache: false
+  checkpoint_store: null
+training:
+  stage1:
+    epochs: 150
+    imgsz: 1024
+    patience: 30
+    optimizer: AdamW
+    lr0: 0.001
+  stage2:
+    epochs: 50
+    imgsz: 640
+    patience: 15
+    optimizer: AdamW
+    lr0: 0.001

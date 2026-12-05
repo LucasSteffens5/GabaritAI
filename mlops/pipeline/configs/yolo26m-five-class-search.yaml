@@ -1,0 +1,27 @@
+run_id: yolo26m-five-class-search-v1
+model: yolo26m.pt
+workflow: five_class
+recipe: search
+dataset: /data/dataset
+output: /runs
+seed: 42
+runtime:
+  device: auto
+  batch: 2
+  workers: 2
+  amp: true
+  cache: false
+  checkpoint_store: null
+training:
+  epochs: 150
+  imgsz: 1024
+  patience: 25
+  optimizer: AdamW
+  lr0: 0.001
+  weight_decay: 0.0005
+  iterations: 10
+  search_epochs: 50
+  search_space:
+    lr0: [0.00001, 0.01]
+    lrf: [0.01, 0.1]
+    weight_decay: [0.00001, 0.001]

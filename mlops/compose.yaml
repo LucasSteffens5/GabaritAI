@@ -1,0 +1,51 @@
+services:
+  train-gpu:
+    build:
+      context: ./pipeline
+      dockerfile: Dockerfile
+    profiles: ["gpu"]
+    working_dir: /opt/gabaritai
+    environment:
+      MLOPS_CODE_REVISION: ${MLOPS_CODE_REVISION:-}
+    volumes:
+      - type: bind
+        source: ${MLOPS_DATA_DIR:?Set MLOPS_DATA_DIR to the dataset directory}
+        target: /data/dataset
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MLOPS_RUNS_DIR:?Set MLOPS_RUNS_DIR to a persistent directory outside OneDrive}
+        target: /runs
+        bind:
+          create_host_path: false
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    init: true
+
+  train-cpu:
+    build:
+      context: ./pipeline
+      dockerfile: Dockerfile
+    profiles: ["cpu"]
+    working_dir: /opt/gabaritai
+    environment:
+      MLOPS_CODE_REVISION: ${MLOPS_CODE_REVISION:-}
+    volumes:
+      - type: bind
+        source: ${MLOPS_DATA_DIR:?Set MLOPS_DATA_DIR to the dataset directory}
+        target: /data/dataset
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MLOPS_RUNS_DIR:?Set MLOPS_RUNS_DIR to a persistent directory outside OneDrive}
+        target: /runs
+        bind:
+          create_host_path: false
+    init: true
