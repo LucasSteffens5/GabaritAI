@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest==9.0.2"]
+test = ["pytest==9.0.3"]
 
 [project.scripts]
 gabaritai-ml = "gabaritai_ml.cli:main"
