@@ -1,6 +1,6 @@
 # GabaritAI
 
-Protótipo local para correção de provas de múltipla escolha. Front e backend são desenvolvidos, instalados e verificados em Docker Compose. Os fluxos de MLOps são descritos em `docs/mlops/` e podem usar Colab, Docker local com GPU ou ambos, conforme a spec. MLOPS-001 mantém seu notebook autossuficiente no Colab; MLOPS-002 adiciona uma pipeline compartilhada para Colab e GPU local.
+Protótipo local para correção de provas de múltipla escolha. Front e backend são desenvolvidos, instalados e verificados em Docker Compose. Os fluxos de MLOps são descritos em `docs/mlops/` e podem usar Colab, Docker local com GPU ou ambos, conforme a spec. MLOPS-001 mantém um notebook autossuficiente YOLO26m no Colab; MLOPS-002 oferece uma pipeline compartilhada YOLO26m para Colab e GPU local.
 
 ## Requisitos
 

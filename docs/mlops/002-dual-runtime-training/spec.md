@@ -4,7 +4,7 @@
 - **Status:** rascunho
 - **Responsável:** MLOps
 - **Última atualização:** 2026-11-30
-- **Relacionadas:** [MLOPS-001 — Fine-tuning YOLO11m](../001-yolo11-omr/spec.md)
+- **Relacionadas:** [MLOPS-001 — Notebook YOLO26m](../001-yolo26-omr/spec.md)
 
 ## Objetivo
 
@@ -19,7 +19,7 @@ O Colab impõe limites variáveis de sessão e recursos. Esta spec reduz o traba
 ## Escopo
 
 - Núcleo Python compartilhado com entradas notebook Colab e CLI em Docker GPU/CPU.
-- YOLO11m e YOLO26m, configuração explícita e fluxo padrão de dois estágios.
+- YOLO26m, configuração explícita e fluxo padrão de dois estágios.
 - Alternativas explícitas para o detector original de cinco classes, busca opcional e receita curta do estágio 2.
 - Checkpoints por época, retomada e transferência manual entre ambientes.
 - Validação e preparação determinística dos dados, relatórios por classe e metadados reproduzíveis.
@@ -43,7 +43,7 @@ O Colab impõe limites variáveis de sessão e recursos. Esta spec reduz o traba
 ## Contratos e interfaces
 
 - CLI: `python -m gabaritai_ml {validate,prepare,train,resume,evaluate,export,import} --config <arquivo.yaml>`. Flags `--dataset`, `--output` e `--device` mudam apenas caminhos ou dispositivo. Retomada e avaliação exigem estágio explícito; avaliação exige `--split val|test`.
-- Configuração: `run_id`, `model` (`yolo11m.pt|yolo26m.pt`), `workflow` (`two_stage|five_class`), `recipe`, `dataset`, `output`, `seed`, blocos `runtime` e `training`.
+- Configuração: `run_id`, `model` (`yolo26m.pt`), `workflow` (`two_stage|five_class`), `recipe`, `dataset`, `output`, `seed`, blocos `runtime` e `training`.
 - Execução persistida: `configuration.json`, `run.json`, `dataset-manifest.json`, `environment.json`, pesos `best.pt`/`last.pt`, `args.yaml`, `results.csv`, progresso, métricas JSON, curvas e relatórios visuais. Artefatos ficam fora do Git.
 - Bundle: ZIP com versão de formato, run/stage, modelo, fingerprint da configuração, SHA-256 do dataset e SHA-256 de cada arquivo incluído. O import só escreve em um estágio ausente.
 - Perfil GPU: container CUDA 12.8/PyTorch 2.9.1 com uma GPU NVIDIA reservada. Preflight requer CUDA visível, versões fixadas e dataset válido.
@@ -51,7 +51,7 @@ O Colab impõe limites variáveis de sessão e recursos. Esta spec reduz o traba
 ## Critérios de aceite
 
 - **AC-001:** a mesma revisão, receita e dataset produzem o mesmo hash dos arquivos preparados e o mesmo fingerprint científico em Colab e local; somente caminhos e dispositivo podem variar durante retomada.
-- **AC-002:** cada modelo completa um treino sintético curto dos dois estágios na RTX 3060, registrando tempo médio por época e memória de pico.
+- **AC-002:** YOLO26m completa um treino sintético curto dos dois estágios na RTX 3060, registrando tempo médio por época e memória de pico.
 - **AC-003:** um treino local iniciado em container destacado continua após fechar navegador/terminal e grava progresso consultável por logs do container.
 - **AC-004:** depois de salvar uma época no Colab, interromper o runtime e retomá-lo permite continuar `last.pt` com otimizador/época sem reiniciar o estágio.
 - **AC-005:** bundle produzido em Colab pode ser importado e retomado localmente e vice-versa, mantendo estado e registrando mudança de hardware.
@@ -66,8 +66,8 @@ O Colab impõe limites variáveis de sessão e recursos. Esta spec reduz o traba
 - Dataset YOLO privado com `train`, `valid`, `test`, `data.yaml` e cinco classes na ordem documentada em MLOPS-001; não foi encontrado nesta sessão.
 - Python 3.11.14/PyTorch 2.9.1+cu128/TorchVision 0.24.1+cu128/Ultralytics 8.4.215/CUDA 12.8 passaram preflight local na GPU. Preflight do Colab e persistência Drive seguem pendentes.
 
-## Dúvidas pendentes
+## Medições e dúvidas pendentes
 
-- Smokes sintéticos confirmaram batch 2/AMP em 1024 e 1280 para os dois modelos. Durações/picos alocados: YOLO11m 11,82 s/2,64 GB (stage1), 9,50 s/4,42 GB (stage2); YOLO26m 13,45 s/2,99 GB (stage1), 10,50 s/5,06 GB (stage2). Cada medição veio de uma época com apenas duas imagens por split e não prevê desempenho ou qualidade no dataset real.
+- Smoke sintético confirmou batch 2/AMP em 1024 e 1280 para YOLO26m. Duração/pico alocado: 13,45 s/2,99 GB (stage1) e 10,50 s/5,06 GB (stage2). Cada medição veio de uma época com apenas duas imagens por split e não prevê desempenho ou qualidade no dataset real.
 - Persistência síncrona do checkpoint em Google Drive após toda época pode limitar velocidade; medir a cópia e o tempo de época em runtime real.
 - O dataset real não estava disponível em `mlops/`; tamanho, licença/origem e isolamento por prova não foram validados.

@@ -15,7 +15,7 @@ NUNCA Altere nada no drive sem a explicita permissao
 ## Ambiente de execução
 
 - **Front e Backend:** use Docker Compose para desenvolvimento, instalação de dependências, geração de artefatos e verificações. Não instale nem execute seus runtimes no host. Consulte o README para comandos. Dentro da rede Compose, processos escutam em `0.0.0.0`; portas publicadas no host ficam restritas a `127.0.0.1`.
-- **MLOps:** siga o runtime definido pela spec da funcionalidade. MLOPS-001 permanece um notebook autossuficiente de Colab; novas pipelines compartilhadas podem usar Colab e Docker local com GPU ou CPU. Dados privados, datasets grandes e pesos permanecem fora do Git.
+- **MLOps:** siga o runtime definido pela spec da funcionalidade. MLOPS-001 mantém um notebook YOLO26m autossuficiente no Colab; MLOPS-002 define a pipeline compartilhada YOLO26m para Colab e Docker local com GPU ou CPU. Dados privados, datasets grandes e pesos permanecem fora do Git.
 
 ## Boas práticas gerais de codificação
 
@@ -87,6 +87,6 @@ As convenções de implementação permanecem em `docs/front/CODING.md`, e as de
 - Atualize a documentação quando uma alteração mudar o uso, a configuração ou o comportamento do projeto.
 - Ao concluir, resuma os arquivos alterados e informe as verificações realizadas e seus resultados.
 - Sempre limpe residuos do docker que nao estejam mais sendo utilizados ou de spec anteriores durante desenvolvimento. Faca um step de limpeza sempre depois de comitar tudo e abrir pr
-## Pipeline YOLO11 autossuficiente
+## Pipeline YOLO26 autossuficiente
 
-Para MLOPS-001, mantenha a lógica no notebook autossuficiente de `mlops/notebooks/`, sem módulos Python externos do projeto, e execute treino e experimentos no Colab. Novas specs de MLOps podem definir núcleos compartilhados e execução local com Docker.
+Para MLOPS-001, mantenha a lógica no notebook YOLO26m autossuficiente de `mlops/notebooks/`, sem módulos Python externos do projeto, e execute treino e experimentos no Colab. A pipeline compartilhada MLOPS-002 pode usar o núcleo versionado e execução local com Docker.

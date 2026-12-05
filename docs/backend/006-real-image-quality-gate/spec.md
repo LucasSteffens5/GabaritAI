@@ -23,7 +23,7 @@ Avaliar os pixels de cada foto no upload e orientar o professor a refazer captur
 - **DocAligner — Detecção pronta de cantos.** O código e o artefato publicado consultado declaram Apache-2.0. O modelo pode extrapolar cantos fora da imagem, então a integridade da captura ainda exige evidência visual das bordas. Considerar esse candidato se a avaliação identificar rejeições excessivas de folhas completas com contornos difíceis. [Código](https://github.com/DocsaidLab/DocAligner) · [Artefato publicado](https://docsaid.org/fr/models/docaligner) · [Limitações](https://docsaid.org/en/playground/docaligner)
 - **PaddleOCR — Pré-processamento pronto.** O projeto Apache-2.0 oferece orientação e retificação. Essas operações podem preparar a imagem para leitura. Os critérios de aceitação da captura continuariam sendo definidos pelo projeto. [Código e licença do PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) · [Pré-processamento de documentos](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/doc_preprocessor.html)
 - **Google Document AI — Avaliação pronta em serviço gerenciado.** O Enterprise Document OCR oferece pontuação de qualidade e sinaliza defeitos como escuridão e corte. A adoção envolveria enviar as fotos a um serviço externo. [Análise de qualidade do Document AI](https://docs.cloud.google.com/document-ai/docs/enterprise-document-ocr#image-quality-analysis)
-- **YOLO11 — Correção futura.** Quando houver um detector treinado, reavaliar os limites de captura com métricas de detecção de questões e alternativas. A Ultralytics oferece YOLO11 sob AGPL-3.0 e licença Enterprise. [Documentação do YOLO11](https://docs.ultralytics.com/models/yolo11/)
+- **YOLO26 — Correção futura.** Quando houver um detector YOLO26 treinado e avaliado, reavaliar os limites de captura com métricas de detecção de questões e alternativas. [Documentação do YOLO26](https://docs.ultralytics.com/models/yolo26/)
 
 ## Contratos e integração
 
@@ -59,7 +59,7 @@ Manter os formatos de resposta, as enumerações e os limites técnicos vigentes
 
 ## Fotos rotuladas para calibração e regressão
 
-As pastas **passa** e **nao passa** definem a decisão esperada. As características são observações visuais. Cada foto pode reunir vários defeitos e o rótulo só indica a decisão final. A amostra não isola escuridão severa nem desfoque severo. A adequação ao YOLO11 será medida quando houver um detector disponível.
+As pastas **passa** e **nao passa** definem a decisão esperada. As características são observações visuais. Cada foto pode reunir vários defeitos e o rótulo só indica a decisão final. A amostra não isola escuridão severa nem desfoque severo. A adequação ao detector YOLO26 será medida após treino e avaliação do modelo.
 
 | Esperado | Foto | Características a avaliar |
 | --- | --- | --- |

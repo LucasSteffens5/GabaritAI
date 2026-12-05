@@ -77,7 +77,7 @@ def test_missing_checkpoint_is_reported(tmp_path: Path):
 def test_transfer_bundle_round_trip_preserves_checkpoint_and_rejects_config_change(tmp_path: Path):
     config = {
         "run_id": "run-1",
-        "model": "yolo11m.pt",
+        "model": "yolo26m.pt",
         "workflow": "two_stage",
         "recipe": "optimized",
         "seed": 42,
