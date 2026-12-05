@@ -8,7 +8,7 @@ from gabaritai_ml.config import load_config, resume_fingerprint
 def test_resume_fingerprint_allows_only_paths_and_device_to_change(tmp_path: Path):
     config = {
         "run_id": "sample",
-        "model": "yolo11m.pt",
+        "model": "yolo26m.pt",
         "workflow": "two_stage",
         "recipe": "optimized",
         "seed": 42,
@@ -31,19 +31,20 @@ def test_resume_fingerprint_allows_only_paths_and_device_to_change(tmp_path: Pat
 def test_invalid_model_is_rejected(tmp_path: Path):
     path = tmp_path / "config.yaml"
     path.write_text(
-        "run_id: bad\nmodel: yolo11x.pt\nworkflow: two_stage\nrecipe: optimized\n"
+        "run_id: bad\nmodel: yolo26x.pt\nworkflow: two_stage\nrecipe: optimized\n"
         "dataset: data\noutput: runs\nseed: 42\nruntime: {device: cpu}\n",
         encoding="utf-8",
     )
 
-    with pytest.raises(ValueError, match="model"):
+    with pytest.raises(ValueError) as error:
         load_config(path)
+    assert str(error.value) == "model inválido: escolha yolo26m.pt"
 
 
 def test_partial_stage_configuration_keeps_explicit_defaults(tmp_path: Path):
     path = tmp_path / "config.yaml"
     path.write_text(
-        "run_id: partial\nmodel: yolo11m.pt\nworkflow: two_stage\nrecipe: optimized\n"
+        "run_id: partial\nmodel: yolo26m.pt\nworkflow: two_stage\nrecipe: optimized\n"
         "dataset: data\noutput: runs\nseed: 42\nruntime: {device: cpu}\n"
         "training:\n  stage1: {epochs: 4}\n  stage2: {imgsz: 640}\n",
         encoding="utf-8",

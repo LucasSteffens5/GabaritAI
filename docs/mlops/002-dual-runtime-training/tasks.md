@@ -9,7 +9,7 @@
   - **Atende:** REQ-001, REQ-002, REQ-006
   - **Depende de:** Nenhuma
   - **Verificação:** comparar a spec, os presets YAML e a CLI aos comandos e opções documentados.
-  - **Resultado:** criada spec MLOPS-002, presets YOLO11m/YOLO26m e de busca/baseline; AGENTS e índices atualizados. Treinos permanecem pendentes.
+  - **Resultado:** criada spec MLOPS-002, presets YOLO26m otimizado e de busca; AGENTS e índices atualizados. Treinos permanecem pendentes.
 - [x] **T002 — Validar dados e derivar estágios com transformações determinísticas**
   - **Status:** concluida
   - **Atende:** REQ-007, AC-001, AC-007
@@ -20,14 +20,14 @@
   - **Status:** concluida para smoke sintético
   - **Atende:** REQ-001, REQ-002, REQ-004, REQ-006, AC-002, AC-008
   - **Depende de:** T002
-  - **Verificação:** treino curto dos dois modelos, conferência de `last.pt`, retomada, relatório por classe e inferência CPU.
-  - **Resultado:** YOLO11m e YOLO26m completaram 1 época sintética em cada estágio na RTX; ambos salvaram `best.pt`/`last.pt`. Avaliação por classe e inferência CPU stage2 passaram em YOLO11m. Uma execução destacada foi interrompida após época 1 e retomou da 2 até 5.
+  - **Verificação:** treino curto do YOLO26m, conferência de `last.pt`, retomada, relatório por classe e inferência CPU.
+  - **Resultado:** YOLO26m completou 1 época sintética em cada estágio na RTX e salvou `best.pt`/`last.pt`. Avaliação por classe e inferência CPU no stage2 passaram. Uma execução destacada foi interrompida após época 1 e retomou da 2 até 5.
 - [x] **T004 — Executar localmente com Docker Compose GPU e CPU**
   - **Status:** concluida para smoke sintético
   - **Atende:** REQ-003, REQ-004, AC-002, AC-003
   - **Depende de:** T003
   - **Verificação:** `docker compose ... validate`, treino destacado, fechamento do terminal, logs, parada, retomada e uso de memória na RTX 3060.
-  - **Resultado:** Docker Desktop 4.90, engine Linux, RTX 3060 com 12.288 MiB, perfis GPU/CPU e job destacado foram exercitados. No fixture de 2 imagens por split e 1 época/estágio, duração por época (s) / pico de memória alocada (GB): YOLO11m stage1 11,82 / 2,64; stage2 9,50 / 4,42. YOLO26m stage1 13,45 / 2,99; stage2 10,50 / 5,06. A retomada local avançou da época 1 para 2–5 e logs foram consultados. Isso comprova execução técnica curta, não estabilidade prolongada nem capacidade do dataset real.
+  - **Resultado:** Docker Desktop 4.90, engine Linux, RTX 3060 com 12.288 MiB, perfis GPU/CPU e job destacado foram exercitados. No fixture de 2 imagens por split e 1 época/estágio, duração por época (s) / pico de memória alocada (GB): YOLO26m stage1 13,45 / 2,99; stage2 10,50 / 5,06. A retomada local avançou da época 1 para 2–5 e logs foram consultados. Isso comprova execução técnica curta, não estabilidade prolongada nem capacidade do dataset real.
 - [ ] **T005 — Persistir e retomar checkpoints no Colab/Drive**
   - **Status:** pendente
   - **Atende:** REQ-005, AC-004, AC-006
@@ -45,7 +45,7 @@
   - **Atende:** AC-007
   - **Depende de:** T002
   - **Verificação:** workflow instala dependências pequenas e executa `pytest mlops/pipeline/tests`; validação existente mantém JSON/sintaxe dos notebooks.
-  - **Resultado:** job atualizado; 22 testes passaram em Docker CPU e os três notebooks passaram na checagem JSON/sintaxe em container. GitHub Actions ainda não foi executado nesta revisão.
+  - **Resultado:** job atualizado; 22 testes passaram em Docker CPU e os dois notebooks passaram na checagem JSON/sintaxe em container. GitHub Actions ainda não foi executado nesta revisão.
 - [ ] **T008 — Validar fluxo completo e registrar evidências**
   - **Status:** pendente
   - **Atende:** AC-001, AC-002, AC-003, AC-004, AC-005, AC-008

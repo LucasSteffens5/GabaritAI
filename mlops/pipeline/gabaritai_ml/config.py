@@ -9,7 +9,7 @@ from typing import Any
 
 import yaml
 
-MODELS = {"yolo11m.pt", "yolo26m.pt"}
+MODELS = {"yolo26m.pt"}
 WORKFLOWS = {"two_stage", "five_class"}
 RECIPES = {"optimized", "baseline", "search"}
 STAGES = {"stage1", "stage2", "five_class"}
