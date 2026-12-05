@@ -19,6 +19,14 @@
 /mlops/**/*.pt
 /mlops/**/*.onnx
 /mlops/**/*.engine
+# MLOPS-002 local runtime outputs; keep source, presets, and tests reproducible.
+/mlops/pipeline/data/
+/mlops/pipeline/runs/
+/mlops/pipeline/outputs/
+/mlops/pipeline/artifacts/
+/mlops/pipeline/bundles/
+/mlops/pipeline/search-history/
+/mlops/pipeline/**/*.zip
 /backend/var/
 **/.venv/
 **/__pycache__/

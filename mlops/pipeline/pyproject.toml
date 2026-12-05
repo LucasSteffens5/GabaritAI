@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=75,<82"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gabaritai-mlops"
+version = "0.2.0"
+description = "Shared reproducible training pipeline for GabaritAI"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "ultralytics==8.4.215",
+  "Pillow==12.1.0",
+  "PyYAML==6.0.3",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.0.2"]
+
+[project.scripts]
+gabaritai-ml = "gabaritai_ml.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["gabaritai_ml*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

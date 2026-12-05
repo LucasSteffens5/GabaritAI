@@ -11,10 +11,11 @@
 - **Backend:** implemente serviços e regras de negócio usando Python. Registre specs e tarefas em `docs/backend/`.
 - **MLOps:** mantenha em `mlops/` todo código relacionado à criação, ajuste, fine-tuning e transferência de aprendizado de modelos. Registre specs e tarefas em `docs/mlops/`.
 
+NUNCA Altere nada no drive sem a explicita permissao
 ## Ambiente de execução
 
 - **Front e Backend:** use Docker Compose para desenvolvimento, instalação de dependências, geração de artefatos e verificações. Não instale nem execute seus runtimes no host. Consulte o README para comandos. Dentro da rede Compose, processos escutam em `0.0.0.0`; portas publicadas no host ficam restritas a `127.0.0.1`.
-- **MLOps:** execute notebooks e experimentos sempre no Google Colab. Mantenha em `mlops/` o código Python reutilizável por Colab; GPU é opcional. Dados privados, datasets grandes e pesos permanecem fora do Git.
+- **MLOps:** siga o runtime definido pela spec da funcionalidade. MLOPS-001 permanece um notebook autossuficiente de Colab; novas pipelines compartilhadas podem usar Colab e Docker local com GPU ou CPU. Dados privados, datasets grandes e pesos permanecem fora do Git.
 
 ## Boas práticas gerais de codificação
 
@@ -70,9 +71,9 @@ As convenções de implementação permanecem em `docs/front/CODING.md`, e as de
 
 ### Compatibilidade de MLOps
 
-- Mantenha o código Python reutilizável versionado em `mlops/` e execute notebooks e experimentos no Google Colab.
+- Mantenha o código Python reutilizável versionado em `mlops/`; use Colab, Docker local ou ambos conforme definido pela spec.
 - Trate GPU como recurso opcional. O código deve continuar utilizável por participantes sem uma RTX 3060, incluindo execução sem GPU quando necessária.
-- Registre nas instruções de uso como obter e executar o código no Colab e quais recursos são opcionais.
+- Registre nas instruções de uso como executar cada entrada e quais recursos são opcionais.
 - Escolha frameworks e detalhes de implementação de IA nas specs das funcionalidades, sem presumir uma tecnologia neste arquivo.
 
 ## Orientações do projeto
@@ -88,4 +89,4 @@ As convenções de implementação permanecem em `docs/front/CODING.md`, e as de
 - Sempre limpe residuos do docker que nao estejam mais sendo utilizados ou de spec anteriores durante desenvolvimento. Faca um step de limpeza sempre depois de comitar tudo e abrir pr
 ## Pipeline YOLO11 autossuficiente
 
-Para MLOPS-001, mantenha a lógica no notebook autossuficiente de `mlops/notebooks/`, sem módulos Python externos do projeto. Execute treino e experimentos no Colab.
+Para MLOPS-001, mantenha a lógica no notebook autossuficiente de `mlops/notebooks/`, sem módulos Python externos do projeto, e execute treino e experimentos no Colab. Novas specs de MLOps podem definir núcleos compartilhados e execução local com Docker.

@@ -1,0 +1,37 @@
+run_id: yolo26m-two-stage-v1
+model: yolo26m.pt
+workflow: two_stage
+recipe: optimized
+dataset: /data/dataset
+output: /runs
+seed: 42
+runtime:
+  device: auto
+  batch: 2
+  workers: 2
+  amp: true
+  cache: false
+  checkpoint_store: null
+training:
+  stage1:
+    epochs: 150
+    imgsz: 1024
+    patience: 30
+    optimizer: AdamW
+    lr0: 0.001
+    degrees: 3.0
+    perspective: 0.0001
+  stage2:
+    epochs: 200
+    imgsz: 1280
+    patience: 40
+    optimizer: AdamW
+    lr0: 0.001
+    lrf: 0.05
+    weight_decay: 0.0005
+    degrees: 5.0
+    translate: 0.05
+    scale: 0.15
+    shear: 1.0
+    perspective: 0.0002
+    cls: 2.0
