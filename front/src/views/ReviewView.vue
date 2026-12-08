@@ -500,8 +500,12 @@ function retryImage() {
           Questão {{ currentQuestion.question_number }}
         </h2>
         <dl class="review-hypothesis">
-          <div><dt>Hipótese do sistema</dt><dd>{{ currentQuestion.read_option }}</dd></div>
-          <div><dt>Confiança</dt><dd>{{ Math.round((currentQuestion.confidence ?? 0) * 100) }}%</dd></div>
+          <div><dt>Sugestão do sistema</dt><dd>{{ currentQuestion.read_option ?? 'Sem sugestão' }}</dd></div>
+          <div><dt>Confiança</dt><dd>{{ currentQuestion.confidence === null ? 'Indisponível' : `${Math.round(currentQuestion.confidence * 100)}%` }}</dd></div>
+          <div v-if="currentQuestion.ocr_model_version">
+            <dt>Leitor OCR</dt>
+            <dd>{{ currentQuestion.ocr_model_version }}</dd>
+          </div>
           <div><dt>Motivo</dt><dd>{{ currentQuestion.uncertainty_reason }}</dd></div>
         </dl>
         <p>Escolha a resposta final para esta questão.</p>

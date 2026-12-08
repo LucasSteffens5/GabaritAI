@@ -5,9 +5,25 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
 from gabaritai.database import Base
-from gabaritai.grading import GradingEngineService, StubGradingEngine
+from gabaritai.grading import GradingEngineService, GradingQuestion
 from gabaritai.models import Exam, ExamQuestion, Submission, SubmissionAnswer
-from gabaritai.schemas import ApiError
+from gabaritai.schemas import ApiError, GradingResult
+
+
+class FixedConcurrencyAnswerReader:
+    def grade(self, image_key: str, questions: list[GradingQuestion]) -> list[GradingResult]:
+        del image_key
+        return [
+            GradingResult(
+                question_number=question.question_number,
+                read_option="B",
+                confidence=0.6,
+                is_uncertain=True,
+                uncertainty_reason="Confirme na imagem.",
+                model_version="test-checkpoints",
+            )
+            for question in questions
+        ]
 
 
 def test_concurrent_batch_and_review_writes_are_serialized(tmp_path: Path) -> None:
@@ -59,7 +75,7 @@ def test_concurrent_batch_and_review_writes_are_serialized(tmp_path: Path) -> No
         exam_id = exam.id
         submission_ids = [first.id, second.id]
 
-    service = GradingEngineService(StubGradingEngine())
+    service = GradingEngineService(FixedConcurrencyAnswerReader())
 
     def grade_batch():
         with sessions() as session:
@@ -68,7 +84,7 @@ def test_concurrent_batch_and_review_writes_are_serialized(tmp_path: Path) -> No
     with ThreadPoolExecutor(max_workers=2) as pool:
         batch_results = list(pool.map(lambda _index: grade_batch(), range(2)))
 
-    assert sorted(result.processed_count for result in batch_results) == [0, 2]
+    assert sum(result.processed_count for result in batch_results) == 2
     assert sum(result.needs_review_count for result in batch_results) == 2
 
     with sessions() as session:
@@ -83,7 +99,7 @@ def test_concurrent_batch_and_review_writes_are_serialized(tmp_path: Path) -> No
             )
             for submission_id in submission_ids
         }
-    assert all(len(question_numbers) == 2 for question_numbers in uncertain_by_submission.values())
+    assert all(len(question_numbers) == 10 for question_numbers in uncertain_by_submission.values())
 
     first_submission_id, second_submission_id = submission_ids
 
@@ -123,15 +139,16 @@ def test_concurrent_batch_and_review_writes_are_serialized(tmp_path: Path) -> No
         assert second_submission is not None
         assert second_submission.grading_status == "NEEDS_REVIEW"
         assert second_submission.final_grade is None
-        remaining_question = session.scalar(
+        remaining_questions = session.scalars(
             select(SubmissionAnswer.question_number).where(
                 SubmissionAnswer.submission_id == second_submission_id,
                 SubmissionAnswer.is_uncertain.is_(True),
                 SubmissionAnswer.manual_override.is_(None),
             )
-        )
-        assert remaining_question is not None
-        service.resolve(session, second_submission_id, remaining_question, "ANNULLED")
+        ).all()
+        assert remaining_questions
+        for question_number in remaining_questions:
+            service.resolve(session, second_submission_id, question_number, "ANNULLED")
         session.refresh(second_submission)
         assert second_submission.grading_status == "GRADED"
         assert second_submission.final_grade is not None

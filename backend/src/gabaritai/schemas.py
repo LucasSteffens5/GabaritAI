@@ -156,6 +156,8 @@ class SubmissionAnswerRead(ApiModel):
     question_number: int
     read_option: str | None
     confidence: float | None
+    model_version: str | None
+    ocr_model_version: str | None = None
     is_uncertain: bool
     uncertainty_reason: str | None
     manual_override: str | None
@@ -166,12 +168,21 @@ class SubmissionDetail(SubmissionSummary):
     answers: list[SubmissionAnswerRead]
 
 
-class GradeBatchResult(ApiModel):
+GradingJobStatus = Literal["QUEUED", "RUNNING", "COMPLETED", "FAILED"]
+
+
+class GradingJobRead(ApiModel):
+    id: UUID
+    exam_id: UUID
+    status: GradingJobStatus
     processed_count: int
     graded_count: int
     needs_review_count: int
     pending_submission_count: int
     pending_question_count: int
+    error_message: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class ReviewQuestion(ApiModel):
@@ -180,6 +191,7 @@ class ReviewQuestion(ApiModel):
     read_option: str | None
     confidence: float | None
     uncertainty_reason: str
+    ocr_model_version: str | None = None
 
 
 class ReviewQueueItem(ApiModel):
@@ -201,9 +213,12 @@ class ResolveAnswer(ApiModel):
 
 class GradingResult(ApiModel):
     question_number: int
-    read_option: str
-    confidence: float
+    read_option: str | None
+    confidence: float | None
+    is_uncertain: bool
     uncertainty_reason: str | None
+    model_version: str
+    ocr_model_version: str | None = None
 
 
 class SubmissionPage(ApiModel):
@@ -247,6 +262,10 @@ class ResultQuestion(ApiModel):
     effective_option: str | None
     correct_option: str | None
     is_correct: bool | None
+    confidence: float | None
+    uncertainty_reason: str | None
+    model_version: str | None
+    ocr_model_version: str | None = None
 
 
 class SubmissionResultDetail(SubmissionSummary):

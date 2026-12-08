@@ -6,6 +6,7 @@ export type ExamCreate = components['schemas']['ExamCreate']
 export type AnswerKeyQuestion = components['schemas']['AnswerKeyQuestionInput']
 export type QuestionRead = components['schemas']['QuestionRead']
 export type ApiErrorBody = components['schemas']['ErrorResponse']
+export type GradingJob = components['schemas']['GradingJobRead']
 
 export type ApiClientError =
   | { kind: 'http'; status: number; body: ApiErrorBody | null }
@@ -25,7 +26,11 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
   return typeof body.code === 'string' && typeof body.message === 'string' && Array.isArray(body.details)
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs = 30_000,
+): Promise<T> {
   const controller = new AbortController()
   const externalSignal = init.signal
   let timedOut = false
@@ -34,7 +39,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   const timer = setTimeout(() => {
     timedOut = true
     controller.abort()
-  }, 30_000)
+  }, timeoutMs)
 
   try {
     const response = await fetch(`${apiBase}${path}`, { ...init, signal: controller.signal })
@@ -106,7 +111,6 @@ export type ResultQuestion = components['schemas']['ResultQuestion']
 export type ResultStatus = ExamResultItem['status']
 export type SubmissionPage = components['schemas']['SubmissionPage']
 export type BatchSubmissionResult = components['schemas']['BatchSubmissionResult']
-export type GradeBatchResult = components['schemas']['GradeBatchResult']
 export type ReviewQueue = components['schemas']['ReviewQueue']
 export type ReviewQueueItem = components['schemas']['ReviewQueueItem']
 export type ReviewQuestion = components['schemas']['ReviewQuestion']
@@ -268,8 +272,16 @@ export function deleteSubmission(
   return apiRequest(`/submissions/${submissionId}`, { method: 'DELETE', signal })
 }
 
-export function gradeBatch(examId: string): Promise<GradeBatchResult> {
+export function gradeBatch(examId: string): Promise<GradingJob> {
   return apiRequest(`/exams/${examId}/grade-batch`, { method: 'POST' })
+}
+
+export function fetchGradingJob(
+  examId: string,
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<GradingJob> {
+  return apiRequest(`/exams/${examId}/grading-jobs/${jobId}`, { signal })
 }
 
 export function fetchReviewQueue(examId: string, signal?: AbortSignal): Promise<ReviewQueue> {

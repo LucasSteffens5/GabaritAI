@@ -1,6 +1,6 @@
 # GabaritAI
 
-Protótipo local para correção de provas de múltipla escolha. Front e backend são desenvolvidos, instalados e verificados em Docker Compose. Os fluxos de MLOps são descritos em `docs/mlops/` e podem usar Colab, Docker local com GPU ou ambos, conforme a spec. MLOPS-001 mantém um notebook autossuficiente YOLO26m no Colab; MLOPS-002 oferece uma pipeline compartilhada YOLO26m para Colab e GPU local.
+Aplicação local para gestão de provas de múltipla escolha, leitura de respostas com YOLO26, revisão manual e publicação de notas. Front, backend, worker e inferência são executados em Docker Compose. Os pesos privados ficam fora do repositório e são montados em somente leitura.
 
 ## Requisitos
 
@@ -13,7 +13,11 @@ O treinamento local usa Docker Compose e não requer Python no Windows. Consulte
 
 ## Iniciar front e backend
 
-Execute na raiz do repositório. Migrações são explícitas; banco e imagens ficam em volume Docker nomeado e sobrevivem à recriação dos containers.
+O motor de correção carrega os dois checkpoints YOLO26m selecionados em `2026-12-08`. Copie [`.env.example`](.env.example) para `.env` e confirme que `YOLO_WEIGHTS_DIR` aponta para o diretório dos pesos. Ele precisa conter `stage1/weights/best.pt` e `stage2/weights/best.pt`. Os arquivos são montados como somente leitura e permanecem fora do Git. Por padrão, o serviço usa CPU. Em uma máquina com Docker configurado para GPU NVIDIA, use `compose.gpu.yaml` nos comandos `build` e `up` para habilitar CUDA.
+
+Além dos pesos YOLO, o serviço carrega `PaddlePaddle/latin_PP-OCRv5_mobile_rec` na revisão fixada em [MLOPS-003](docs/mlops/003-production-inference/spec.md). O build baixa esse artefato do Hugging Face; o reconhecedor roda em CPU. Para cada marca localizada pelo YOLO, a inferência recorta apenas a faixa da letra impressa no começo da alternativa e usa o texto do OCR para sugerir a letra. Não há outro arquivo local para configurar nem é preciso alterar ou retreinar os YOLOs.
+
+Execute na raiz do repositório. Migrações são explícitas; banco e imagens ficam em volume Docker nomeado e sobrevivem à recriação dos containers. O container `inference` carrega os modelos ao iniciar. O preflight falha e `/api/v1/ready` retorna indisponível se os pesos estiverem ausentes ou incompatíveis.
 
 ```powershell
 docker compose build
@@ -21,7 +25,19 @@ docker compose run --rm --no-deps backend uv run alembic upgrade head
 docker compose up -d --wait
 ```
 
+Para habilitar GPU NVIDIA, substitua os dois primeiros comandos de Compose que criam containers pela composição abaixo. Mantenha o arquivo de pesos, banco e uploads no mesmo local:
+
+```powershell
+docker compose -f compose.yaml -f compose.gpu.yaml build
+docker compose -f compose.yaml -f compose.gpu.yaml run --rm --no-deps backend uv run alembic upgrade head
+docker compose -f compose.yaml -f compose.gpu.yaml up -d --wait
+```
+
 Abra `http://127.0.0.1:5173`. A API está em `http://127.0.0.1:8000/api/v1`; documentação OpenAPI em `http://127.0.0.1:8000/docs`. As portas publicadas ficam vinculadas exclusivamente a `127.0.0.1`; processos escutam em `0.0.0.0` apenas dentro da rede Compose.
+
+Para corrigir, publique o gabarito, envie uma imagem por aluno e use **Corrigir fotos aprovadas**. O processamento persiste em background, informa o progresso e continua mesmo se a tela for fechada. A revisão mostra a sugestão do detector e a foto original. O professor confirma ou escolhe a alternativa, **Em branco** ou **Anulada** para cada questão. A nota oficial e o espelho aparecem em Resultados após a última decisão. Uma falha no lote preserva os alunos já corrigidos; reenvie a solicitação para processar os alunos que ficaram pendentes.
+
+O contrato e a imagem de inferência usam os hashes reais dos checkpoints selecionados. A avaliação disponível ainda apresenta detecções extras, portanto todas as leituras são sugestões e nenhuma libera uma nota sem decisão do professor. Questões sem sugestão devem ser conferidas na foto e decididas como uma alternativa, **Em branco** ou **Anulada**.
 
 As portas padrão podem estar ocupadas. Defina portas livres antes dos comandos Compose e mantenha os valores durante todo o ciclo do projeto:
 
@@ -136,6 +152,14 @@ Pare o projeto sem remover seus volumes até revisar o resultado. Para investiga
 
 O backend emitiu um aviso de depreciação de Starlette TestClient/httpx. Não houve falhas nas verificações finais.
 
+## Verificação da integração YOLO — 2026-12-08
+
+- Os dois checkpoints selecionados carregaram no serviço real de inferência em CPU, com hashes SHA256 conferidos contra a spec. O serviço permanece privado na rede Compose e os arquivos são montados somente para leitura.
+- Backend: **93 testes passaram**; Ruff format/check e mypy aprovados. Front: **28 testes passaram**; typecheck, lint e build aprovados. Inferência: **5 testes passaram**.
+- O fluxo isolado de upload, processamento persistido, revisão e publicação da nota foi exercitado com os pesos reais e uma folha sintética de teste. As quatro respostas exigiram decisões explícitas e a nota só foi fechada após a revisão final.
+- No smoke com uma foto real de validação, o quality gate existente retornou `CROPPED`; ela foi corretamente impedida de seguir para correção. A leitura direta dos pesos produziu dez itens incertos e nenhuma hipótese de alternativa. Isso confirma a integração, mas não demonstra qualidade estatística suficiente para correção automática. Toda resposta continua dependendo da confirmação do professor.
+- A aceitação independente do quality gate (BACKEND-006, AC-002/B06-06) continua registrada como pendente porque o conjunto rotulado separado por prova e sessão não está disponível. As medições de regressão nas 17 fotos anteriores não substituem esse conjunto independente.
+
 ## Configuração e escopo
 
-Os limites de upload, URL do banco, raiz de storage, origens CORS, concorrência do quality gate e portas publicadas são configuráveis por ambiente. `QUALITY_GATE_MAX_CONCURRENCY` usa `1` por padrão e limita as avaliações simultâneas por processo. O uso padrão é local e não tem autenticação; não publique as portas em interfaces externas. Modelos, dados e pesos não integram esta fundação. O trabalho de MLOps é executado sempre no Google Colab.
+Os limites de upload, URL do banco, raiz de storage, origens CORS, concorrência do quality gate e portas publicadas são configuráveis por ambiente. `QUALITY_GATE_MAX_CONCURRENCY` usa `1` por padrão e limita as avaliações simultâneas por processo. O uso atual é local e não tem autenticação; mantenha as portas no loopback, conforme a configuração do Compose. A inferência produtiva usa os dois pesos indicados em `YOLO_WEIGHTS_DIR`; pesos e dados privados permanecem fora do Git. Treinamento e inferência são fluxos separados: siga as specs MLOPS-001/002 para treinamento e MLOPS-003 para o serviço de inferência.

@@ -1,8 +1,7 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Protocol
-from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -12,51 +11,17 @@ from gabaritai.models import Exam, ExamQuestion, Submission, SubmissionAnswer, u
 from gabaritai.schemas import ApiError, GradingResult, ReviewQuestion, ReviewQueue, ReviewQueueItem
 from gabaritai.services import begin_write
 
-UNCERTAINTY_THRESHOLD = 0.70
-
 
 @dataclass(frozen=True)
 class GradingQuestion:
     question_number: int
     options_count: int
-    answer_key: str
 
 
 class IGradingEngine(Protocol):
     def grade(
-        self, submission_id: str, questions: Sequence[GradingQuestion]
+        self, image_key: str, questions: Sequence[GradingQuestion]
     ) -> list[GradingResult]: ...
-
-
-class StubGradingEngine:
-    def grade(
-        self, submission_id: str, questions: Sequence[GradingQuestion]
-    ) -> list[GradingResult]:
-        suffix = int(UUID(submission_id).hex[-2:], 16)
-        results: list[GradingResult] = []
-        for question in questions:
-            key = question.answer_key
-            if key is None:
-                raise ValueError("The published exam has an unanswered question.")
-            next_option = chr(ord("A") + (ord(key) - ord("A") + 1) % question.options_count)
-            case = (suffix + question.question_number) % 10
-            if case == 0:
-                option, confidence, reason = key, 0.45, "Dupla marcação detectada"
-            elif case == 1:
-                option, confidence, reason = next_option, 0.60, "Marcação muito fraca/rasura"
-            elif case == 2:
-                option, confidence, reason = next_option, 0.90, None
-            else:
-                option, confidence, reason = key, 0.95, None
-            results.append(
-                GradingResult(
-                    question_number=question.question_number,
-                    read_option=option,
-                    confidence=confidence,
-                    uncertainty_reason=reason,
-                )
-            )
-        return results
 
 
 @dataclass(frozen=True)
@@ -84,13 +49,18 @@ def _validate_results(
         if question is None or result.question_number in seen:
             raise ValueError("The grading engine returned an unknown or duplicate question.")
         seen.add(result.question_number)
-        if result.read_option not in _options(question.options_count):
+        if result.read_option is not None and result.read_option not in _options(
+            question.options_count
+        ):
             raise ValueError("The grading engine returned an invalid option.")
-        uncertain = result.confidence < UNCERTAINTY_THRESHOLD
-        if not 0 <= result.confidence <= 1:
+        if result.confidence is not None and not 0 <= result.confidence <= 1:
             raise ValueError("The grading engine returned an invalid confidence.")
-        if uncertain != bool(result.uncertainty_reason):
-            raise ValueError("Uncertainty reasons must match the confidence threshold.")
+        if result.is_uncertain != bool(result.uncertainty_reason):
+            raise ValueError("Uncertainty reasons must match the inference review status.")
+        if not result.model_version:
+            raise ValueError("The grading engine must identify the model weights used.")
+        if not result.is_uncertain and (result.read_option is None or result.confidence is None):
+            raise ValueError("A confident result must include an option and a confidence score.")
 
 
 def _final_grade(is_correct: Sequence[bool | None], total_questions: int) -> Decimal:
@@ -116,9 +86,13 @@ class GradingEngineService:
     def __init__(self, engine: IGradingEngine):
         self.engine = engine
 
-    def grade_batch(self, session: Session, exam_id: str) -> GradeBatchCounts:
+    def grade_batch(
+        self,
+        session: Session,
+        exam_id: str,
+        on_progress: Callable[[int, int, int], None] | None = None,
+    ) -> GradeBatchCounts:
         try:
-            begin_write(session)
             exam = session.scalar(
                 select(Exam).where(Exam.id == exam_id).options(selectinload(Exam.questions))
             )
@@ -133,14 +107,15 @@ class GradingEngineService:
                 GradingQuestion(
                     question_number=question.question_number,
                     options_count=question.options_count,
-                    answer_key=question.answer_key,
                 )
                 for question in questions
-                if question.answer_key is not None
             ]
+            answer_key_by_number = {
+                question.question_number: question.answer_key for question in questions
+            }
             submissions = list(
-                session.scalars(
-                    select(Submission)
+                session.execute(
+                    select(Submission.id, Submission.image_key)
                     .where(
                         Submission.exam_id == exam_id,
                         Submission.quality_gate_status == "APPROVED",
@@ -151,19 +126,34 @@ class GradingEngineService:
             )
             graded_count = 0
             needs_review_count = 0
+            processed_count = 0
             for submission in submissions:
-                results = self.engine.grade(submission.id, grading_questions)
+                submission_id, image_key = submission
+                results = self.engine.grade(image_key, grading_questions)
                 _validate_results(results, grading_questions)
                 result_by_number = {result.question_number: result for result in results}
+                begin_write(session)
+                current_submission = session.scalar(
+                    select(Submission).where(
+                        Submission.id == submission_id,
+                        Submission.quality_gate_status == "APPROVED",
+                        Submission.grading_status == "PENDING_AI",
+                    )
+                )
+                if current_submission is None:
+                    session.rollback()
+                    continue
                 for question in questions:
                     result = result_by_number[question.question_number]
-                    uncertain = result.confidence < UNCERTAINTY_THRESHOLD
+                    uncertain = result.is_uncertain
                     session.add(
                         SubmissionAnswer(
-                            submission_id=submission.id,
+                            submission_id=current_submission.id,
                             question_number=question.question_number,
                             read_option=result.read_option,
                             confidence=result.confidence,
+                            model_version=result.model_version,
+                            ocr_model_version=result.ocr_model_version,
                             is_uncertain=uncertain,
                             uncertainty_reason=result.uncertainty_reason if uncertain else None,
                             is_correct=(
@@ -171,25 +161,27 @@ class GradingEngineService:
                             ),
                         )
                     )
-                uncertain_answers = any(
-                    result.confidence < UNCERTAINTY_THRESHOLD for result in results
-                )
+                uncertain_answers = any(result.is_uncertain for result in results)
                 if uncertain_answers:
-                    submission.grading_status = "NEEDS_REVIEW"
-                    submission.final_grade = None
+                    current_submission.grading_status = "NEEDS_REVIEW"
+                    current_submission.final_grade = None
                     needs_review_count += 1
                 else:
-                    submission.grading_status = "GRADED"
-                    submission.final_grade = _final_grade(
+                    current_submission.grading_status = "GRADED"
+                    current_submission.final_grade = _final_grade(
                         [
-                            result_by_number[q.question_number].read_option == q.answer_key
+                            result_by_number[q.question_number].read_option
+                            == answer_key_by_number[q.question_number]
                             for q in questions
                         ],
                         exam.total_questions,
                     )
                     graded_count += 1
-                submission.updated_at = utc_now()
-            session.commit()
+                current_submission.updated_at = utc_now()
+                session.commit()
+                processed_count += 1
+                if on_progress is not None:
+                    on_progress(processed_count, graded_count, needs_review_count)
         except ApiError:
             session.rollback()
             raise
@@ -205,7 +197,7 @@ class GradingEngineService:
                 503, "DEPENDENCY_UNAVAILABLE", "Não foi possível consultar a fila de revisão."
             ) from error
         return GradeBatchCounts(
-            len(submissions),
+            processed_count,
             graded_count,
             needs_review_count,
             pending_submission_count,
@@ -263,6 +255,7 @@ class GradingEngineService:
                             read_option=answer.read_option,
                             confidence=answer.confidence,
                             uncertainty_reason=answer.uncertainty_reason or "",
+                            ocr_model_version=answer.ocr_model_version,
                         )
                         for answer, question in answers
                     ],

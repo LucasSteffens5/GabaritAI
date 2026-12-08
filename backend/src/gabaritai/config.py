@@ -10,6 +10,7 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./var/gabaritai.db"
     storage_root: Path = Path("./var/uploads")
+    inference_url: str = "http://inference:8090"
     api_host: str = "127.0.0.1"
     api_port: int = 8000
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

@@ -1865,12 +1865,122 @@
           }
         ],
         "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradingJobRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito com o estado atual.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload acima do limite.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Tipo de conte\u00fado n\u00e3o aceito.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inv\u00e1lidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Banco ou storage indispon\u00edvel.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna sem detalhes sens\u00edveis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/exams/{exam_id}/grading-jobs/{job_id}": {
+      "get": {
+        "summary": "Grading Job Status",
+        "operationId": "grading_job_status_api_v1_exams__exam_id__grading_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "exam_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Exam Id"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GradeBatchResult"
+                  "$ref": "#/components/schemas/GradingJobRead"
                 }
               }
             }
@@ -2772,8 +2882,28 @@
         ],
         "title": "ExamResultsSummary"
       },
-      "GradeBatchResult": {
+      "GradingJobRead": {
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "exam_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Exam Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "COMPLETED",
+              "FAILED"
+            ],
+            "title": "Status"
+          },
           "processed_count": {
             "type": "integer",
             "title": "Processed Count"
@@ -2793,18 +2923,57 @@
           "pending_question_count": {
             "type": "integer",
             "title": "Pending Question Count"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "id",
+          "exam_id",
+          "status",
           "processed_count",
           "graded_count",
           "needs_review_count",
           "pending_submission_count",
-          "pending_question_count"
+          "pending_question_count",
+          "error_message",
+          "created_at",
+          "updated_at"
         ],
-        "title": "GradeBatchResult"
+        "title": "GradingJobRead"
       },
       "QuestionInput": {
         "properties": {
@@ -3016,6 +3185,50 @@
               }
             ],
             "title": "Is Correct"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "uncertainty_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uncertainty Reason"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "ocr_model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Model Version"
           }
         },
         "additionalProperties": false,
@@ -3026,7 +3239,10 @@
           "manual_override",
           "effective_option",
           "correct_option",
-          "is_correct"
+          "is_correct",
+          "confidence",
+          "uncertainty_reason",
+          "model_version"
         ],
         "title": "ResultQuestion"
       },
@@ -3068,6 +3284,17 @@
           "uncertainty_reason": {
             "type": "string",
             "title": "Uncertainty Reason"
+          },
+          "ocr_model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Model Version"
           }
         },
         "additionalProperties": false,
@@ -3179,6 +3406,28 @@
             ],
             "title": "Confidence"
           },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "ocr_model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Model Version"
+          },
           "is_uncertain": {
             "type": "boolean",
             "title": "Is Uncertain"
@@ -3225,6 +3474,7 @@
           "question_number",
           "read_option",
           "confidence",
+          "model_version",
           "is_uncertain",
           "uncertainty_reason",
           "manual_override",

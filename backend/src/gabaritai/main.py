@@ -1,4 +1,6 @@
 import logging
+import urllib.error
+import urllib.request
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -17,7 +19,8 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from gabaritai.config import Settings, get_settings
 from gabaritai.database import SessionLocal, engine, get_session
-from gabaritai.grading import GradingEngineService, StubGradingEngine
+from gabaritai.grading import GradingEngineService
+from gabaritai.grading_jobs import enqueue_grading_job, get_grading_job
 from gabaritai.models import Exam, Submission
 from gabaritai.results import list_results, results_summary, submission_result_detail
 from gabaritai.schemas import (
@@ -32,7 +35,7 @@ from gabaritai.schemas import (
     ExamPage,
     ExamResultsPage,
     ExamResultsSummary,
-    GradeBatchResult,
+    GradingJobRead,
     QuestionsReplace,
     ResolveAnswer,
     ResultStatus,
@@ -62,6 +65,7 @@ from gabaritai.upload_limits import (
     MULTIPART_MARGIN_BYTES,
     BatchBodyLimitMiddleware,
 )
+from gabaritai.yolo_reader import YoloGradingEngine
 
 
 @asynccontextmanager
@@ -188,8 +192,15 @@ def ready() -> dict[str, str]:
         with SessionLocal() as session:
             session.execute(text("SELECT 1"))
         storage.check()
+        with urllib.request.urlopen(
+            f"{settings.inference_url.rstrip('/')}/healthz", timeout=5
+        ) as response:
+            if response.status != 200:
+                raise OSError("inference is unavailable")
     except Exception as error:
-        raise ApiError(503, "DEPENDENCY_UNAVAILABLE", "Banco ou storage indisponível.") from error
+        raise ApiError(
+            503, "DEPENDENCY_UNAVAILABLE", "Banco, storage ou inferência indisponível."
+        ) from error
     return {"status": "ready"}
 
 
@@ -199,7 +210,7 @@ def exam_detail(exam: Exam) -> ExamDetail:
 
 
 def get_grading_service() -> GradingEngineService:
-    return GradingEngineService(StubGradingEngine())
+    return GradingEngineService(YoloGradingEngine(settings.inference_url, storage))
 
 
 @app.post("/api/v1/exams", response_model=ExamDetail, status_code=201)
@@ -516,14 +527,19 @@ def submission_result_by_id(
     return submission_result_detail(session, str(submission_id))
 
 
-@app.post("/api/v1/exams/{exam_id}/grade-batch", response_model=GradeBatchResult)
+@app.post("/api/v1/exams/{exam_id}/grade-batch", response_model=GradingJobRead, status_code=202)
 def grade_batch(
     exam_id: UUID,
     session: Session = Depends(get_session),
-    grading: GradingEngineService = Depends(get_grading_service),
-) -> GradeBatchResult:
-    counts = grading.grade_batch(session, str(exam_id))
-    return GradeBatchResult(**counts.__dict__)
+) -> GradingJobRead:
+    return GradingJobRead.model_validate(enqueue_grading_job(session, str(exam_id)))
+
+
+@app.get("/api/v1/exams/{exam_id}/grading-jobs/{job_id}", response_model=GradingJobRead)
+def grading_job_status(
+    exam_id: UUID, job_id: UUID, session: Session = Depends(get_session)
+) -> GradingJobRead:
+    return GradingJobRead.model_validate(get_grading_job(session, str(exam_id), str(job_id)))
 
 
 @app.get("/api/v1/exams/{exam_id}/review-queue", response_model=ReviewQueue)

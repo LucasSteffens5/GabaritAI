@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   deleteSubmission,
+  fetchGradingJob,
   fetchReviewQueue,
   fetchSubmissions,
   gradeBatch,
@@ -11,7 +12,7 @@ import {
   resolveImageUrl,
   uploadBatch,
   type ApiClientError,
-  type GradeBatchResult,
+  type GradingJob,
   type ReviewQueue,
   type SubmissionSummary,
   type UploadProgress,
@@ -42,6 +43,7 @@ const deleteDialog = ref<HTMLDialogElement | null>(null)
 const zoomTrigger = ref<HTMLButtonElement | null>(null)
 const deleteTrigger = ref<HTMLButtonElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
+const gradingJobId = ref('')
 const listKey = computed(() => ['submissions', props.examId] as const)
 const queueKey = computed(() => ['review-queue', props.examId] as const)
 
@@ -59,22 +61,45 @@ const reviewQueue = useQuery<ReviewQueue, ApiClientError>({
   queryKey: queueKey,
   queryFn: ({ signal }) => fetchReviewQueue(props.examId, signal),
 })
+const gradingJob = useQuery<GradingJob, ApiClientError>({
+  queryKey: computed(() => ['grading-job', props.examId, gradingJobId.value]),
+  queryFn: ({ signal }) => fetchGradingJob(props.examId, gradingJobId.value, signal),
+  enabled: computed(() => gradingJobId.value !== ''),
+  refetchInterval: (query) => {
+    const status = query.state.data?.status
+    return status === 'QUEUED' || status === 'RUNNING' ? 1_000 : false
+  },
+})
 const approved = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'APPROVED'))
 const rejected = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'REJECTED'))
 const awaiting = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'PENDING'))
-const gradingMutation = useMutation<GradeBatchResult, ApiClientError>({
+const gradingMutation = useMutation<GradingJob, ApiClientError>({
   mutationFn: () => gradeBatch(props.examId),
-  onSuccess: async (result) => {
-    liveMessage.value = result.processed_count === 0
-      ? 'Não havia fotos aprovadas aguardando correção.'
-      : result.pending_question_count === 0
-        ? 'Correção concluída sem questões pendentes.'
-        : `Correção concluída. ${result.pending_question_count} questões aguardam revisão.`
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: listKey.value }),
-      queryClient.invalidateQueries({ queryKey: queueKey.value }),
-    ])
+  onSuccess: (job) => {
+    gradingJobId.value = job.id
+    liveMessage.value = 'Correção enviada para processamento.'
   },
+})
+const gradingPending = computed(() => {
+  if (gradingMutation.isPending.value) return true
+  const status = gradingJob.data.value?.status
+  return Boolean(gradingJobId.value && (status === undefined || status === 'QUEUED' || status === 'RUNNING'))
+})
+watch(gradingJob.data, async (job) => {
+  if (!job || job.status === 'QUEUED' || job.status === 'RUNNING') return
+  if (job.status === 'FAILED') {
+    liveMessage.value = job.error_message ?? 'A correção falhou. Tente novamente.'
+    return
+  }
+  liveMessage.value = job.processed_count === 0
+    ? 'Não havia fotos aprovadas aguardando correção.'
+    : job.pending_question_count === 0
+      ? 'Correção concluída sem questões pendentes.'
+      : `Correção concluída. ${job.pending_question_count} questões aguardam revisão.`
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: listKey.value }),
+    queryClient.invalidateQueries({ queryKey: queueKey.value }),
+  ])
 })
 const uploadMutation = useMutation({
   mutationFn: ({ entries, signal }: { entries: PendingPhoto[]; signal: AbortSignal }) => uploadBatch(
@@ -153,6 +178,11 @@ function errorMessage(error: ApiClientError): string {
 }
 
 function gradeErrorMessage(): string {
+  const job = gradingJob.data.value
+  if (job?.status === 'FAILED') return job.error_message ?? 'A correção falhou. Tente novamente.'
+  if (gradingJob.isError.value && gradingJob.error.value) {
+    return errorMessage(gradingJob.error.value)
+  }
   const error = gradingMutation.error.value
   if (!error) return ''
   return error.kind === 'http'
@@ -425,19 +455,19 @@ onBeforeUnmount(() => {
     <button
       type="button"
       class="button-primary"
-      :disabled="gradingMutation.isPending.value"
+      :disabled="gradingPending"
       @click="gradingMutation.mutate()"
     >
-      {{ gradingMutation.isPending.value ? 'Corrigindo fotos…' : 'Corrigir fotos aprovadas' }}
+      {{ gradingPending ? (gradingJob.data.value?.status === 'QUEUED' ? 'Na fila de correção…' : 'Corrigindo fotos…') : 'Corrigir fotos aprovadas' }}
     </button>
     <p
-      v-if="gradingMutation.isPending.value"
+      v-if="gradingPending"
       role="status"
     >
-      Corrigindo fotos…
+      {{ gradingJob.data.value?.processed_count ?? 0 }} fotos processadas. A correção continua mesmo se esta tela for fechada.
     </p>
     <p
-      v-if="gradingMutation.isError.value"
+      v-if="gradingMutation.isError.value || gradingJob.isError.value || gradingJob.data.value?.status === 'FAILED'"
       role="alert"
       class="form-error"
     >

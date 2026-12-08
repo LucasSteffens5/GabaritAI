@@ -30,6 +30,7 @@ const pendingQueue = {
       read_option: 'A',
       confidence: 0.6,
       uncertainty_reason: 'Marcação muito fraca/rasura',
+      ocr_model_version: 'PaddlePaddle/latin_PP-OCRv5_mobile_rec@ab2cd5c',
     }],
   }],
 }
@@ -59,6 +60,36 @@ async function mountReview(fetchMock: ReturnType<typeof vi.fn>) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('ReviewView', () => {
+  it('shows missing detections as review work without inventing a blank answer', async () => {
+    const emptyRead = {
+      ...pendingQueue,
+      items: [{
+        ...pendingQueue.items[0],
+        questions: [{
+          ...pendingQueue.items[0].questions[0],
+          read_option: null,
+          confidence: null,
+          uncertainty_reason: 'Nenhuma marca foi localizada. Confirme a resposta na foto.',
+        }],
+      }],
+    }
+    const fetchMock = vi.fn((input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes('/exams?')) return Promise.resolve(jsonResponse({ items: [exam], total: 1, limit: 100, offset: 0 }))
+      if (url.endsWith('/exams/exam-1')) return Promise.resolve(jsonResponse(exam))
+      if (url.endsWith('/review-queue')) return Promise.resolve(jsonResponse(emptyRead))
+      throw new Error(`Unexpected request ${url}`)
+    })
+    const { wrapper, queryClient } = await mountReview(fetchMock)
+
+    expect(wrapper.text()).toContain('Sem sugestão')
+    expect(wrapper.text()).toContain('Indisponível')
+    expect(wrapper.text()).toContain('Confirme a resposta na foto')
+    expect(wrapper.text()).not.toContain('Indisponível%')
+    wrapper.unmount()
+    queryClient.clear()
+  })
+
   it('saves a decision and advances to the completed queue', async () => {
     const queues = [pendingQueue, {
       pending_submission_count: 0,
@@ -80,6 +111,7 @@ describe('ReviewView', () => {
     const { wrapper, queryClient } = await mountReview(fetchMock)
 
     expect(wrapper.text()).toContain('Marcação muito fraca/rasura')
+    expect(wrapper.text()).toContain('PaddlePaddle/latin_PP-OCRv5_mobile_rec@ab2cd5c')
     await wrapper.get('.review-image-viewport img').trigger('load')
     await wrapper.get('button.decision-option').trigger('click')
     await flushPromises()

@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   apiRequest,
+  fetchGradingJob,
   fetchExamResults,
   fetchExamResultsSummary,
   fetchExams,
   fetchSubmissionResultDetail,
   resolveImageUrl,
+  gradeBatch,
   uploadBatch,
 } from './client'
 
@@ -49,6 +51,36 @@ describe('API client', () => {
       expect.stringContaining('/submissions/submission-1/detail'),
     ])
     expect(fetchMock.mock.calls.every(([, init]) => init.signal instanceof AbortSignal)).toBe(true)
+  })
+
+  it('starts a persistent grading job and polls its status', async () => {
+    const job = {
+      id: '00000000-0000-4000-8000-000000000001',
+      exam_id: '00000000-0000-4000-8000-000000000002',
+      status: 'QUEUED',
+      processed_count: 0,
+      graded_count: 0,
+      needs_review_count: 0,
+      pending_submission_count: 0,
+      pending_question_count: 0,
+      error_message: null,
+      created_at: '2026-12-08T10:00:00Z',
+      updated_at: '2026-12-08T10:00:00Z',
+    }
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify(job), {
+      status: 202,
+      headers: { 'content-type': 'application/json' },
+    })))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(gradeBatch(job.exam_id)).resolves.toMatchObject({ id: job.id, status: 'QUEUED' })
+    await fetchGradingJob(job.exam_id, job.id)
+
+    expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      '/api/v1/exams/00000000-0000-4000-8000-000000000002/grade-batch',
+      '/api/v1/exams/00000000-0000-4000-8000-000000000002/grading-jobs/00000000-0000-4000-8000-000000000001',
+    ])
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', undefined])
   })
 
   it('resolves stored image URLs against the API origin and base path', () => {

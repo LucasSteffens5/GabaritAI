@@ -1,0 +1,31 @@
+# Tarefas — BACKEND-007
+
+- [x] **T001 — Implementar adaptador HTTP para os checkpoints reais**
+  - Usar a foto já salva e enviar somente números e quantidades de alternativas.
+  - Validar formato, completude e proveniência das respostas recebidas.
+  - **Resultado:** O backend lê a imagem aprovada do storage, envia apenas o arquivo e os números/opções das questões e persiste o SHA256 do par.
+- [x] **T002 — Executar e validar os dois modelos YOLO**
+  - Carregar checkpoints montados como somente leitura.
+  - Validar classes, tamanhos de inferência, SHA256 e fallback CPU.
+  - Rejeitar associações posicionais ambíguas.
+  - **Resultado:** O container carregou os hashes selecionados, validou as classes esperadas e executou uma leitura em CPU. A amostra real de validação usada no smoke foi ambígua e permaneceu para revisão humana.
+- [x] **T003 — Persistir o processamento em segundo plano**
+  - Criar tabela e migração de trabalhos.
+  - Adicionar worker Compose, status consultável, progresso, retomada e retry idempotente.
+  - **Resultado:** O worker separado foi exercitado no fluxo Compose; os testes cobrem retomada após interrupção e retry de submissões pendentes.
+- [x] **T004 — Fechar decisões e resultados**
+  - Exigir decisão por questão incerta, preservar gabarito no backend e calcular nota uma vez após a última decisão.
+  - Registrar versão do par de pesos por resposta.
+  - **Resultado:** O smoke isolado passou por todas as quatro decisões em branco e confirmou nota final e provenance do modelo.
+- [x] **T005 — Atualizar contratos e documentação de operação**
+  - Documentar configuração do diretório local de pesos, migração e comandos Docker.
+  - Regenerar OpenAPI e tipos do front.
+  - **Resultado:** Specs, instruções Compose e tipos OpenAPI foram atualizados.
+- [x] **T006 — Verificar aplicação real em Compose**
+  - Executar testes de backend e inferência, lint, tipos, build e fluxo de correção/revisão.
+  - Confirmar carga dos arquivos reais, prontidão, notas e retry sem stubs de produção.
+  - **Resultado:** 93 testes de backend, 28 de front e 31 de MLOps passaram; Ruff, mypy, typecheck e build passaram. O healthcheck, endpoint multipart, hashes reais e revisão OCR foram verificados; o leitor Paddle real reconheceu `B)` como `B` com confiança `0.9948` em CPU.
+- [x] **T007 — Persistir e expor versão do OCR**
+  - Adicionar coluna anulável e migration para não alterar leituras históricas.
+  - Expor revisão do reconhecedor na fila e no detalhe do espelho.
+  - **Resultado:** Migration `d2f40f63a1b8` está no head do banco local; API e vistas incluem a revisão OCR; endpoint ativo retorna a revisão fixada separada dos hashes YOLO.

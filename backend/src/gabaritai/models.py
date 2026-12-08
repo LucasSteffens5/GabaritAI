@@ -118,6 +118,36 @@ class Submission(Base):
     )
 
 
+class GradingJob(Base):
+    __tablename__ = "grading_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('QUEUED', 'RUNNING', 'COMPLETED', 'FAILED')",
+            name="ck_grading_job_status",
+        ),
+        CheckConstraint("processed_count >= 0", name="ck_grading_job_processed_nonnegative"),
+        CheckConstraint("graded_count >= 0", name="ck_grading_job_graded_nonnegative"),
+        CheckConstraint("needs_review_count >= 0", name="ck_grading_job_review_nonnegative"),
+        Index("ix_grading_jobs_status_created", "status", "created_at", "id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    exam_id: Mapped[str] = mapped_column(
+        ForeignKey("exams.id", ondelete="RESTRICT"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(16), default="QUEUED", nullable=False)
+    processed_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    graded_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    needs_review_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    pending_submission_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    pending_question_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    error_message: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+
+
 class SubmissionAnswer(Base):
     __tablename__ = "submission_answers"
     __table_args__ = (
@@ -146,6 +176,8 @@ class SubmissionAnswer(Base):
     question_number: Mapped[int] = mapped_column(Integer, nullable=False)
     read_option: Mapped[str | None] = mapped_column(String(1), nullable=True)
     confidence: Mapped[float | None] = mapped_column(nullable=True)
+    model_version: Mapped[str | None] = mapped_column(String(140), nullable=True)
+    ocr_model_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
     is_uncertain: Mapped[bool] = mapped_column(default=True, nullable=False)
     uncertainty_reason: Mapped[str | None] = mapped_column(String(100), nullable=True)
     manual_override: Mapped[str | None] = mapped_column(String(8), nullable=True)

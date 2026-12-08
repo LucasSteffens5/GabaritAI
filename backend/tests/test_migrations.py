@@ -24,8 +24,13 @@ def test_migration_upgrade_downgrade_and_upgrade_again(tmp_path: Path, monkeypat
                 "alembic_version",
                 "exam_questions",
                 "exams",
+                "grading_jobs",
                 "submission_answers",
                 "submissions",
+            }
+            assert {column["name"] for column in schema.get_columns("submission_answers")} >= {
+                "model_version",
+                "ocr_model_version",
             }
             assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
             with pytest.raises(IntegrityError):
@@ -47,7 +52,7 @@ def test_migration_upgrade_downgrade_and_upgrade_again(tmp_path: Path, monkeypat
             }
             assert (
                 connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
-                == "8b0e29ad45f1"
+                == "d2f40f63a1b8"
             )
             connection.exec_driver_sql(
                 "INSERT INTO exams "

@@ -262,6 +262,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exams/{exam_id}/grading-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Grading Job Status */
+        get: operations["grading_job_status_api_v1_exams__exam_id__grading_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exams/{exam_id}/review-queue": {
         parameters: {
             query?: never;
@@ -479,8 +496,23 @@ export interface components {
             /** Lowest Grade */
             lowest_grade: number | null;
         };
-        /** GradeBatchResult */
-        GradeBatchResult: {
+        /** GradingJobRead */
+        GradingJobRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Exam Id
+             * Format: uuid
+             */
+            exam_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
             /** Processed Count */
             processed_count: number;
             /** Graded Count */
@@ -491,6 +523,12 @@ export interface components {
             pending_submission_count: number;
             /** Pending Question Count */
             pending_question_count: number;
+            /** Error Message */
+            error_message: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Updated At */
+            updated_at: string | null;
         };
         /** QuestionInput */
         QuestionInput: {
@@ -549,6 +587,14 @@ export interface components {
             correct_option: string | null;
             /** Is Correct */
             is_correct: boolean | null;
+            /** Confidence */
+            confidence: number | null;
+            /** Uncertainty Reason */
+            uncertainty_reason: string | null;
+            /** Model Version */
+            model_version: string | null;
+            /** Ocr Model Version */
+            ocr_model_version?: string | null;
         };
         /** ReviewQuestion */
         ReviewQuestion: {
@@ -562,6 +608,8 @@ export interface components {
             confidence: number | null;
             /** Uncertainty Reason */
             uncertainty_reason: string;
+            /** Ocr Model Version */
+            ocr_model_version?: string | null;
         };
         /** ReviewQueue */
         ReviewQueue: {
@@ -604,6 +652,10 @@ export interface components {
             read_option: string | null;
             /** Confidence */
             confidence: number | null;
+            /** Model Version */
+            model_version: string | null;
+            /** Ocr Model Version */
+            ocr_model_version?: string | null;
             /** Is Uncertain */
             is_uncertain: boolean;
             /** Uncertainty Reason */
@@ -2245,12 +2297,98 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradingJobRead"];
+                };
+            };
+            /** @description Recurso inexistente. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflito com o estado atual. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Upload acima do limite. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tipo de conteúdo não aceito. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Dados inválidos. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna sem detalhes sensíveis. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Banco ou storage indisponível. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    grading_job_status_api_v1_exams__exam_id__grading_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exam_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GradeBatchResult"];
+                    "application/json": components["schemas"]["GradingJobRead"];
                 };
             };
             /** @description Recurso inexistente. */

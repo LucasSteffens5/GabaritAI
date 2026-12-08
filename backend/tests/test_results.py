@@ -217,6 +217,10 @@ def test_submission_result_detail_combines_manual_decisions_and_answer_key(
             "effective_option": "A",
             "correct_option": "A",
             "is_correct": True,
+            "confidence": 0.95,
+            "uncertainty_reason": None,
+            "model_version": None,
+            "ocr_model_version": None,
         },
         {
             "question_number": 2,
@@ -225,6 +229,10 @@ def test_submission_result_detail_combines_manual_decisions_and_answer_key(
             "effective_option": "ANNULLED",
             "correct_option": "B",
             "is_correct": False,
+            "confidence": 0.95,
+            "uncertainty_reason": None,
+            "model_version": None,
+            "ocr_model_version": None,
         },
     ]
 
@@ -265,6 +273,10 @@ def test_rejected_submission_detail_exposes_key_without_response_data(
             "effective_option": None,
             "correct_option": "A",
             "is_correct": None,
+            "confidence": None,
+            "uncertainty_reason": None,
+            "model_version": None,
+            "ocr_model_version": None,
         },
         {
             "question_number": 2,
@@ -273,6 +285,10 @@ def test_rejected_submission_detail_exposes_key_without_response_data(
             "effective_option": None,
             "correct_option": "B",
             "is_correct": None,
+            "confidence": None,
+            "uncertainty_reason": None,
+            "model_version": None,
+            "ocr_model_version": None,
         },
     ]
 
@@ -336,6 +352,10 @@ def test_review_detail_marks_uncertain_answers_and_keeps_exam_data_isolated(
         "effective_option": None,
         "correct_option": "A",
         "is_correct": None,
+        "confidence": 0.95,
+        "uncertainty_reason": "baixa confiança",
+        "model_version": None,
+        "ocr_model_version": None,
     }
     assert first_summary["total_submissions"] == 1
     assert first_summary["average_grade"] is None

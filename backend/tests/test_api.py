@@ -532,7 +532,19 @@ def test_upload_limit_returns_uniform_413_error(
     assert client.get(f"/api/v1/exams/{exam_id}/submissions").json()["total"] == 0
 
 
-def test_readiness_does_not_expose_storage_paths(client: TestClient) -> None:
+def test_readiness_does_not_expose_storage_paths(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class InferenceStatus:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+    monkeypatch.setattr(main.urllib.request, "urlopen", lambda *_args, **_kwargs: InferenceStatus())
     response = client.get("/api/v1/ready")
     assert response.status_code == 200
     assert response.json() == {"status": "ready"}
@@ -566,6 +578,21 @@ def test_readiness_returns_503_when_storage_check_fails(
     assert response.status_code == 503
     assert response.json()["code"] == "DEPENDENCY_UNAVAILABLE"
     assert "/data" not in response.text
+
+
+def test_readiness_returns_503_when_yolo_inference_is_unavailable(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail_inference(*_args, **_kwargs):
+        raise OSError("internal inference endpoint path")
+
+    monkeypatch.setattr(main.urllib.request, "urlopen", fail_inference)
+
+    response = client.get("/api/v1/ready")
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "DEPENDENCY_UNAVAILABLE"
+    assert "internal inference endpoint path" not in response.text
 
 
 def test_pagination_and_invalid_uuid_use_error_envelope(client: TestClient) -> None:

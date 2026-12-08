@@ -48,7 +48,7 @@ const detail = {
   grading_status: 'GRADED',
   created_at: '2026-11-11T12:00:00Z',
   updated_at: '2026-11-11T12:00:00Z',
-  questions: [{ question_number: 1, read_option: 'A', manual_override: 'B', effective_option: 'B', correct_option: 'B', is_correct: true }],
+  questions: [{ question_number: 1, read_option: 'A', manual_override: 'B', effective_option: 'B', correct_option: 'B', is_correct: true, confidence: 0.95, uncertainty_reason: null, model_version: 'stage1:stage2' }],
 }
 
 function jsonResponse(value: unknown): Response {
@@ -106,7 +106,7 @@ describe('ResultsView', () => {
           final_grade: null,
           correct_count: null,
           percentage: null,
-          questions: [{ question_number: 1, read_option: 'A', manual_override: null, effective_option: null, correct_option: 'B', is_correct: null }],
+          questions: [{ question_number: 1, read_option: null, manual_override: null, effective_option: null, correct_option: 'B', is_correct: null, confidence: null, uncertainty_reason: 'Nenhuma marca foi localizada.', model_version: 'stage1:stage2' }],
         } : detail)
       }
       throw new Error(`Unexpected request ${url.pathname}`)
@@ -135,6 +135,7 @@ describe('ResultsView', () => {
     expect(wrapper.text()).toContain('Revisada manualmente')
     expect(wrapper.text()).toContain('Resposta considerada: B')
     expect(wrapper.text()).toContain('Gabarito: B')
+    expect(wrapper.text()).toContain('Pesos usados: stage1 · stage2')
     wrapper.unmount()
     queryClient.clear()
   })

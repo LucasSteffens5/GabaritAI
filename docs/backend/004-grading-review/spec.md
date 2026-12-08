@@ -1,10 +1,12 @@
-# Pipeline Stub de Correção e Revisão Manual de Incertezas
+# Histórico — Pipeline inicial de Correção e Revisão Manual
 
 - **ID:** BACKEND-004
-- **Status:** em revisão
+- **Status:** substituída pela entrega concluída BACKEND-007
 - **Responsável:** Backend
 - **Última atualização:** 2026-11-11
 - **Relacionadas:** [BACKEND-001](../001-foundation/spec.md) · [BACKEND-002](../002-exam-management/spec.md) · [BACKEND-003](../003-batch-upload-quality-gate/spec.md) · [FRONT-004](../../front/004-grading-review/spec.md)
+
+> Esta spec registra a etapa inicial com `StubGradingEngine`. A inferência de produção usa os pesos YOLO selecionados e o worker real descritos em [BACKEND-007](../007-production-yolo-grading/spec.md); nenhum stub de inferência é usado no caminho de produção.
 
 ## Objetivo
 
