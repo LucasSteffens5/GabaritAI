@@ -18,6 +18,12 @@ import {
   type ResultStatus,
   type SubmissionResultDetail,
 } from '../api/client'
+import {
+  detectionFailureMessage,
+  qualityFailureGuidance,
+  qualityFailureLabel,
+  userFriendlyApiError,
+} from '../api/error-messages'
 
 const route = useRoute()
 const router = useRouter()
@@ -127,9 +133,7 @@ function statusLabel(status: ResultStatus): string {
 }
 
 function errorMessage(error: ApiClientError | null, fallback: string): string {
-  if (!error) return fallback
-  if (error.kind === 'http') return error.body?.message ?? fallback
-  return error.message
+  return userFriendlyApiError(error, fallback)
 }
 
 async function openDetail(submissionId: string, event: MouseEvent) {
@@ -623,9 +627,15 @@ function retryResults() {
           v-for="reason in detailData.quality_failure_reasons"
           :key="reason"
         >
-          {{ reason }}
+          {{ qualityFailureLabel(reason) }}
         </li>
       </ul>
+      <p
+        v-if="detailData.quality_gate_status === 'REJECTED'"
+        class="muted-copy quality-guidance"
+      >
+        {{ qualityFailureGuidance(detailData.quality_failure_reasons) }}
+      </p>
       <div class="result-detail-layout">
         <section
           class="result-photo-panel"
@@ -672,7 +682,7 @@ function retryResults() {
             <p><strong>Resposta considerada:</strong> {{ optionLabel(question.effective_option) }}</p>
             <p><strong>Gabarito:</strong> {{ question.correct_option ?? '—' }}</p>
             <p v-if="question.uncertainty_reason">
-              <strong>Motivo da revisão:</strong> {{ question.uncertainty_reason }}
+              <strong>Motivo da revisão:</strong> {{ detectionFailureMessage(question.uncertainty_reason) }}
             </p>
             <p
               v-if="question.model_version"

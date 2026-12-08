@@ -178,6 +178,8 @@ class SubmissionAnswer(Base):
     confidence: Mapped[float | None] = mapped_column(nullable=True)
     model_version: Mapped[str | None] = mapped_column(String(140), nullable=True)
     ocr_model_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    suggestion_source: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    ocr_was_run: Mapped[bool | None] = mapped_column(nullable=True)
     is_uncertain: Mapped[bool] = mapped_column(default=True, nullable=False)
     uncertainty_reason: Mapped[str | None] = mapped_column(String(100), nullable=True)
     manual_override: Mapped[str | None] = mapped_column(String(8), nullable=True)

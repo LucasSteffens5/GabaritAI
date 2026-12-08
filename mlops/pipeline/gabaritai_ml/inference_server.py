@@ -8,6 +8,7 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 import torch
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -28,6 +29,8 @@ class AnswerOutput(BaseModel):
     confidence: float | None
     is_uncertain: bool
     uncertainty_reason: str
+    suggestion_source: Literal["yolo_boxes", "image_analysis"] | None = None
+    ocr_was_run: bool
 
 
 class InferenceOutput(BaseModel):

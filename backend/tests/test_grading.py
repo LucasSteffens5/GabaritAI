@@ -70,6 +70,8 @@ def test_grade_batch_builds_queue_and_resolves_submission(
     question = item["questions"][0]
     assert question["confidence"] < 0.70
     assert question["uncertainty_reason"] == "Confirme a sugestão na foto."
+    assert question["suggestion_source"] == "yolo_boxes"
+    assert question["ocr_was_run"] is True
     assert item["image_url"] == f"/api/v1/submissions/{submission_id}/image"
 
     resolved = client.patch(
@@ -233,8 +235,12 @@ def test_grading_records_checkpoint_provenance_and_requires_confirmation(
     question = queue["items"][0]["questions"][0]
     assert question["read_option"] == "B"
     assert question["uncertainty_reason"] == "Confirme a sugestão na foto."
+    assert question["suggestion_source"] == "yolo_boxes"
+    assert question["ocr_was_run"] is True
     submission = client.get(f"/api/v1/submissions/{queue['items'][0]['submission_id']}").json()
     assert submission["answers"][0]["model_version"] == "test-checkpoints"
+    assert submission["answers"][0]["suggestion_source"] == "yolo_boxes"
+    assert submission["answers"][0]["ocr_was_run"] is True
     assert submission["grading_status"] == "NEEDS_REVIEW"
 
 

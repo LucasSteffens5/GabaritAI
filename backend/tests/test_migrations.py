@@ -31,6 +31,8 @@ def test_migration_upgrade_downgrade_and_upgrade_again(tmp_path: Path, monkeypat
             assert {column["name"] for column in schema.get_columns("submission_answers")} >= {
                 "model_version",
                 "ocr_model_version",
+                "suggestion_source",
+                "ocr_was_run",
             }
             assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
             with pytest.raises(IntegrityError):
@@ -52,7 +54,7 @@ def test_migration_upgrade_downgrade_and_upgrade_again(tmp_path: Path, monkeypat
             }
             assert (
                 connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
-                == "d2f40f63a1b8"
+                == "f4c2a15d9e61"
             )
             connection.exec_driver_sql(
                 "INSERT INTO exams "
@@ -230,6 +232,10 @@ def test_grading_migration_preserves_existing_submission_data(
                 "SELECT read_option, confidence, is_uncertain, uncertainty_reason, manual_override "
                 "FROM submission_answers WHERE id = 'answer-old'"
             ).one() == ("A", 0.4, 1, "ambiguous", None)
+            assert connection.exec_driver_sql(
+                "SELECT suggestion_source, ocr_was_run FROM submission_answers "
+                "WHERE id = 'answer-old'"
+            ).one() == (None, None)
             connection.exec_driver_sql(
                 "UPDATE submission_answers SET manual_override = 'ANNULLED' WHERE id = 'answer-old'"
             )

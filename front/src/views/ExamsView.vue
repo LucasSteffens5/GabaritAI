@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import { fetchExams, type ApiClientError, type ExamPage } from '../api/client'
+import { userFriendlyApiError } from '../api/error-messages'
 
 const offset = ref(0)
 const limit = 20
@@ -20,9 +21,7 @@ function retryQuery() {
 }
 
 function errorMessage(error: ApiClientError | null): string {
-  if (!error) return 'Não foi possível carregar as provas.'
-  if (error.kind === 'http') return error.body?.message ?? 'O serviço não conseguiu carregar as provas.'
-  return error.message
+  return userFriendlyApiError(error, 'Não foi possível carregar as provas. Tente novamente.')
 }
 
 const hasPrevious = computed(() => offset.value > 0)

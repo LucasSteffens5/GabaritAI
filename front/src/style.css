@@ -152,6 +152,9 @@ h2 { margin: 0; font-size: 21px; font-weight: 600; line-height: 1.19; }
 .review-image-viewport > img { max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; user-select: none; }
 .viewer-status { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 20px; text-align: center; background: color-mix(in srgb, var(--parchment) 90%, transparent); }
 .review-answer h2 { margin-bottom: 20px; }
+.review-detection-state { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--hairline); border-radius: 11px; background: var(--canvas); }
+.review-detection-state.is-failed { border-color: #b42318; }
+.review-detection-state p { margin: 4px 0 0; }
 .review-hypothesis { display: grid; gap: 12px; margin: 0 0 24px; }
 .review-hypothesis > div { padding-top: 12px; border-top: 1px solid var(--hairline); }
 .review-hypothesis dt { color: var(--muted); font-size: 14px; }

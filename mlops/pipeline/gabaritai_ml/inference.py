@@ -7,10 +7,17 @@ import re
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
-from typing import Any
+from statistics import median
+from typing import Any, Literal
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from gabaritai_ml.image_fallback import (
+    RowBand,
+    detect_marked_rows,
+    find_option_row_sequences,
+    validate_option_labels,
+)
 from gabaritai_ml.ocr import (
     OCR_CONFIDENCE_THRESHOLD,
     LetterRecognizer,
@@ -23,6 +30,8 @@ DETECTION_CONFIDENCE = 0.25
 DETECTION_IOU = 0.7
 OCR_LABEL_WIDTH_RATIO = 0.16
 OCR_LABEL_MIN_WIDTH = 32
+MAX_IMAGE_ROW_SEQUENCE_CANDIDATES = 8
+IMAGE_FALLBACK_OCR_CONFIDENCE_THRESHOLD = 0.55
 
 
 @dataclass(frozen=True)
@@ -38,6 +47,8 @@ class AnswerSuggestion:
     confidence: float | None
     is_uncertain: bool
     uncertainty_reason: str | None
+    suggestion_source: Literal["yolo_boxes", "image_analysis"] | None = None
+    ocr_was_run: bool = False
 
 
 @dataclass(frozen=True)
@@ -96,7 +107,7 @@ class YoloAnswerReader:
             return tuple(
                 self._uncertain(
                     question.question_number,
-                    "Não foi possível separar e numerar as questões desta foto.",
+                    "Não conseguimos localizar todas as questões. Confira se a folha inteira aparece na foto.",
                 )
                 for question in questions
             )
@@ -107,7 +118,8 @@ class YoloAnswerReader:
             if crop_bounds is None:
                 suggestions.append(
                     self._uncertain(
-                        question.question_number, "A região da questão está incompleta na foto."
+                        question.question_number,
+                        "A questão está cortada. Envie uma foto que mostre a questão completa.",
                     )
                 )
                 continue
@@ -115,24 +127,217 @@ class YoloAnswerReader:
             detections = self._predict(self.answer_model, crop, OPTION_IMAGE_SIZE)
             options = sorted(detections.get("option", ()), key=lambda box: box.center_y)
             if not self._has_separated_vertical_options(options, question.options_count):
-                suggestions.append(
-                    self._uncertain(
-                        question.question_number,
-                        "As alternativas não estão separadas em uma coluna legível.",
-                    )
-                )
+                suggestions.append(self._suggest_from_image(question, crop))
                 continue
-            responses = detections.get("response", ())
-            suggestion = self._suggest_option(
+            yolo_suggestion = self._suggest_option(
                 question,
                 options,
-                responses,
+                detections.get("response", ()),
                 crop,
                 self.letter_recognizer.recognize,
             )
-            suggestions.append(suggestion)
+            suggestions.append(
+                yolo_suggestion
+                if yolo_suggestion.read_option is not None
+                else self._suggest_from_image(question, crop, tuple(options))
+            )
 
         return tuple(suggestions)
+
+    def _suggest_from_image(
+        self,
+        question: QuestionToRead,
+        question_crop: Image.Image,
+        option_boxes: tuple[Box, ...] = (),
+    ) -> AnswerSuggestion:
+        rows_to_read = find_option_row_sequences(question_crop, question.options_count)
+        if self._has_separated_vertical_options(list(option_boxes), question.options_count):
+            aligned_rows = self._align_option_row_sequences(rows_to_read, option_boxes)
+            if aligned_rows:
+                rows_to_read = aligned_rows
+            elif not rows_to_read:
+                rows_to_read = (
+                    tuple(
+                        RowBand(
+                            max(0, int(option.y1)),
+                            min(question_crop.height, int(option.y2 + 0.999)),
+                        )
+                        for option in option_boxes
+                    ),
+                )
+        if not rows_to_read:
+            return self._uncertain(
+                question.question_number,
+                "Não localizamos todas as alternativas. Confira se a questão inteira aparece na foto.",
+                source="image_analysis",
+            )
+        if len(rows_to_read) > MAX_IMAGE_ROW_SEQUENCE_CANDIDATES:
+            return self._uncertain(
+                question.question_number,
+                "Há muitas linhas compatíveis com as alternativas. Revise o enquadramento da questão na foto.",
+                source="image_analysis",
+            )
+
+        prechecked_marked_rows: tuple[int, ...] | None = None
+        if len(rows_to_read) == 1:
+            prechecked_marked_rows = detect_marked_rows(question_crop, rows_to_read[0])
+            if not prechecked_marked_rows:
+                return self._uncertain(
+                    question.question_number,
+                    "Não identificamos uma marca única. Confirme se está em branco ou escolha a letra.",
+                    source="image_analysis",
+                )
+            if len(prechecked_marked_rows) > 1:
+                return self._uncertain(
+                    question.question_number,
+                    "Há marcas em mais de uma alternativa. Confira a imagem e escolha a resposta.",
+                    source="image_analysis",
+                )
+
+        valid_sequences: list[tuple[tuple[RowBand, ...], tuple[float, ...], int | None]] = []
+        ocr_was_run = False
+        for rows in rows_to_read:
+            labels: list[str | None] = []
+            confidences: list[float] = []
+            for row_index, row in enumerate(rows):
+                expected_letter = chr(ord("A") + row_index)
+                readings: list[tuple[str, float]] = []
+                crop_attempts = ((0.02, 0.07, 0), (0.03, 0.08, 0), (0.005, 0.09, 0), (0.05, 0.14, 0))
+                for left_ratio, right_ratio, horizontal_shift in crop_attempts:
+                    label_crop = self._image_label_crop(
+                        question_crop,
+                        row,
+                        horizontal_shift=horizontal_shift,
+                        left_ratio=left_ratio,
+                        right_ratio=right_ratio,
+                    )
+                    if label_crop is None:
+                        continue
+                    recognition = self.letter_recognizer.recognize(label_crop)
+                    ocr_was_run = True
+                    if recognition is None:
+                        continue
+                    letter = self._extract_letter(recognition.text)
+                    if letter is not None:
+                        readings.append((letter, recognition.confidence))
+                        if (
+                            letter == expected_letter
+                            and recognition.confidence >= IMAGE_FALLBACK_OCR_CONFIDENCE_THRESHOLD
+                        ):
+                            break
+                expected_reading = next(
+                    (
+                        reading
+                        for reading in readings
+                        if reading[0] == expected_letter
+                        and reading[1] >= IMAGE_FALLBACK_OCR_CONFIDENCE_THRESHOLD
+                    ),
+                    None,
+                )
+                labels.append(expected_letter if expected_reading else None)
+                if expected_reading is not None:
+                    confidences.append(expected_reading[1])
+
+            label_sequence = validate_option_labels(tuple(labels), question.options_count)
+            if label_sequence.is_valid:
+                valid_sequences.append((rows, tuple(confidences), label_sequence.missing_index))
+                if len(valid_sequences) > 1:
+                    break
+
+        if len(valid_sequences) != 1:
+            reason = (
+                "A imagem permite mais de uma sequência de alternativas. Revise a questão na foto."
+                if len(valid_sequences) > 1
+                else "Não conseguimos ler a sequência de alternativas. Revise os rótulos na foto."
+            )
+            return self._uncertain(
+                question.question_number,
+                reason,
+                source="image_analysis",
+                ocr_was_run=ocr_was_run,
+            )
+
+        rows, confidences, missing_index = valid_sequences[0]
+        marked_rows = prechecked_marked_rows or detect_marked_rows(question_crop, rows)
+        if not marked_rows:
+            return self._uncertain(
+                question.question_number,
+                "Não identificamos uma marca única. Confirme se está em branco ou escolha a letra.",
+                source="image_analysis",
+                ocr_was_run=ocr_was_run,
+            )
+        if len(marked_rows) > 1:
+            return self._uncertain(
+                question.question_number,
+                "Há marcas em mais de uma alternativa. Confira a imagem e escolha a resposta.",
+                source="image_analysis",
+                ocr_was_run=ocr_was_run,
+            )
+
+        marked_index = marked_rows[0]
+        if missing_index is not None and missing_index != marked_index:
+            return self._uncertain(
+                question.question_number,
+                "A marca e o rótulo ilegível não coincidem. Revise a associação na foto.",
+                source="image_analysis",
+                ocr_was_run=ocr_was_run,
+            )
+
+        letter = chr(ord("A") + marked_index)
+        return AnswerSuggestion(
+            question.question_number,
+            letter,
+            min(confidences) if confidences else None,
+            True,
+            "Sugestão pela análise da imagem e sequência OCR. Confirme na foto antes de fechar a nota.",
+            "image_analysis",
+            ocr_was_run,
+        )
+
+    @staticmethod
+    def _align_option_row_sequences(
+        row_sequences: tuple[tuple[RowBand, ...], ...], option_boxes: tuple[Box, ...]
+    ) -> tuple[tuple[RowBand, ...], ...]:
+        """Keep image row groups whose centers agree with separated YOLO option boxes."""
+        if not row_sequences or len(option_boxes) < 2:
+            return ()
+        option_gaps = [
+            current.center_y - previous.center_y
+            for previous, current in zip(option_boxes, option_boxes[1:], strict=False)
+        ]
+        if not option_gaps or min(option_gaps) <= 0:
+            return ()
+        alignment_tolerance = max(5.0, median(option_gaps) * 0.2)
+        return tuple(
+            rows
+            for rows in row_sequences
+            if len(rows) == len(option_boxes)
+            and all(
+                abs(row.center_y - option.center_y) <= alignment_tolerance
+                for row, option in zip(rows, option_boxes, strict=True)
+            )
+        )
+
+    @staticmethod
+    def _image_label_crop(
+        question_crop: Image.Image,
+        row: RowBand,
+        *,
+        horizontal_shift: int = 0,
+        left_ratio: float = 0.05,
+        right_ratio: float = 0.14,
+    ) -> Image.Image | None:
+        width, height = question_crop.size
+        left = max(0, int(width * left_ratio) + horizontal_shift)
+        right = min(width, max(left + 1, int(width * right_ratio)))
+        crop_height = max(13, int(round(row.height * 1.35)))
+        padding_y = int(round(crop_height * 0.38))
+        top = max(0, row.top - padding_y)
+        bottom = min(height, top + crop_height)
+        if right <= left or bottom <= top:
+            return None
+        label_crop = question_crop.crop((left, top, right, bottom))
+        return label_crop.resize((label_crop.width * 3, max(36, label_crop.height * 3)))
 
     @staticmethod
     def _decode_image(content: bytes) -> Image.Image:
@@ -218,41 +423,56 @@ class YoloAnswerReader:
         if not responses:
             return cls._uncertain(
                 question.question_number,
-                "Nenhuma marca foi localizada com segurança; confirme na foto "
-                "se a resposta está em branco.",
+                "Não localizamos uma marca com segurança. Confirme se está em branco ou escolha a letra.",
+                source="yolo_boxes",
             )
         if len(responses) != 1:
             return cls._uncertain(
                 question.question_number,
-                "Foram detectadas marcas em mais de uma região.",
+                "O YOLO detectou mais de uma marca. Confira a imagem e escolha a resposta.",
+                source="yolo_boxes",
             )
         response = responses[0]
         matched = [option for option in options if cls._response_is_inside_option(response, option)]
         if len(matched) != 1:
             return cls._uncertain(
                 question.question_number,
-                "A marca não pode ser associada a uma única alternativa.",
+                "A marca não pôde ser associada a uma alternativa. Confira a questão na foto.",
+                source="yolo_boxes",
             )
 
         option = matched[0]
         label_crop_bounds = cls._label_crop_bounds(option, question_crop.size)
         if label_crop_bounds is None:
-            return cls._uncertain(question.question_number, "O recorte da letra está vazio.")
+            return cls._uncertain(
+                question.question_number,
+                "O recorte da letra ficou vazio. Confira o enquadramento da questão.",
+                source="yolo_boxes",
+            )
         recognition: Recognition | None = recognize(question_crop.crop(label_crop_bounds))
         if recognition is None:
             return cls._uncertain(
-                question.question_number, "O OCR não conseguiu ler a letra da alternativa."
+                question.question_number,
+                "O OCR não conseguiu ler o rótulo da alternativa. Revise a letra na foto.",
+                source="yolo_boxes",
+                ocr_was_run=True,
             )
         letter = cls._extract_letter(recognition.text)
         if letter is None or letter not in tuple(
             chr(ord("A") + index) for index in range(question.options_count)
         ):
             return cls._uncertain(
-                question.question_number, "O OCR não encontrou uma letra válida nesta alternativa."
+                question.question_number,
+                "O OCR não reconheceu um rótulo válido. Revise a letra na foto.",
+                source="yolo_boxes",
+                ocr_was_run=True,
             )
         if recognition.confidence < OCR_CONFIDENCE_THRESHOLD:
             return cls._uncertain(
-                question.question_number, "A leitura OCR ficou abaixo da confiança mínima."
+                question.question_number,
+                "A leitura da letra ficou pouco nítida. Revise a alternativa na foto.",
+                source="yolo_boxes",
+                ocr_was_run=True,
             )
 
         confidence = min(option.confidence, response.confidence, recognition.confidence)
@@ -261,8 +481,9 @@ class YoloAnswerReader:
             letter,
             confidence,
             True,
-            "Sugestão lida por OCR no recorte YOLO. Confirme a letra na foto "
-            "antes de fechar a nota.",
+            "Sugestão pelo YOLO e OCR. Confirme a letra na foto antes de fechar a nota.",
+            "yolo_boxes",
+            True,
         )
 
     @staticmethod
@@ -304,8 +525,14 @@ class YoloAnswerReader:
         return intersection_area / response_area >= 0.75
 
     @staticmethod
-    def _uncertain(question_number: int, reason: str) -> AnswerSuggestion:
-        return AnswerSuggestion(question_number, None, None, True, reason)
+    def _uncertain(
+        question_number: int,
+        reason: str,
+        *,
+        source: Literal["yolo_boxes", "image_analysis"] | None = None,
+        ocr_was_run: bool = False,
+    ) -> AnswerSuggestion:
+        return AnswerSuggestion(question_number, None, None, True, reason, source, ocr_was_run)
 
     @staticmethod
     def _validate_class_names(names: Any, expected: dict[str, int]) -> None:

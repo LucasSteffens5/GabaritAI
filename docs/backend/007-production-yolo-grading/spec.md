@@ -5,6 +5,8 @@
 - **Última atualização:** 2026-12-08
 - **Relacionadas:** [MLOPS-003](../../mlops/003-production-inference/spec.md) · [FRONT-006](../../front/006-yolo-answer-review/spec.md) · [BACKEND-005](../005-exam-results/spec.md)
 
+O retorno de proveniência por leitura e sua apresentação em casos sem sugestão estão detalhados em [BACKEND-008](../008-image-reading-provenance/spec.md), [MLOPS-004](../../mlops/004-image-answer-fallback/spec.md) e [FRONT-007](../../front/007-reading-feedback/spec.md).
+
 ## Objetivo
 
 Processar as fotos aprovadas com os dois checkpoints YOLO26 selecionados, permitir que o professor confirme cada leitura e publicar a nota e o espelho após a revisão de todas as questões.

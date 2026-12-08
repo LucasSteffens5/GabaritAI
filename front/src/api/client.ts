@@ -55,10 +55,14 @@ export async function apiRequest<T>(
     }
     if (response.status === 204) return undefined as T
     const contentType = response.headers.get('content-type') ?? ''
-    if (!contentType.includes('application/json')) {
+    if (!/^application\/(?:[\w.-]+\+)?json(?:\s*;|$)/i.test(contentType)) {
       throw { kind: 'invalid-response', message: 'A resposta do servidor tem formato inválido.' } satisfies ApiClientError
     }
-    return (await response.json()) as T
+    try {
+      return (await response.json()) as T
+    } catch {
+      throw { kind: 'invalid-response', message: 'A resposta do servidor tem formato inválido.' } satisfies ApiClientError
+    }
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'kind' in error) throw error
     if (controller.signal.aborted) {

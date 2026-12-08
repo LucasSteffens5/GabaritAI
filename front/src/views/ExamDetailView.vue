@@ -10,6 +10,7 @@ import {
   type ExamDetail,
   type QuestionRead,
 } from '../api/client'
+import { userFriendlyApiError } from '../api/error-messages'
 
 const route = useRoute()
 const queryClient = useQueryClient()
@@ -88,10 +89,7 @@ const optionCounts = Array.from({ length: 25 }, (_, index) => index + 2)
 
 function getErrorMessage(error: Error | ApiClientError | null | undefined): string {
   if (!error) return ''
-  if ('kind' in error && error.kind === 'http') {
-    return error.body?.message ?? 'Não foi possível concluir a operação.'
-  }
-  return error.message
+  return userFriendlyApiError(error, 'Não foi possível concluir a operação. Confira os dados e tente novamente.')
 }
 
 function optionLetters(count: number): string[] {

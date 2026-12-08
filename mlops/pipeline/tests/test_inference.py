@@ -2,9 +2,19 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass
+from pathlib import Path
+from statistics import median
 from types import SimpleNamespace
+from time import perf_counter
 
-from gabaritai_ml.inference import QuestionToRead, YoloAnswerReader
+import pytest
+from gabaritai_ml.inference import OPTION_IMAGE_SIZE, Box, QuestionToRead, YoloAnswerReader
+from gabaritai_ml.image_fallback import (
+    RowBand,
+    detect_marked_rows,
+    find_option_row_sequences,
+    validate_option_labels,
+)
 from gabaritai_ml.ocr import OCR_MODEL_VERSION, Recognition
 from PIL import Image
 
@@ -190,7 +200,9 @@ def test_missing_mark_is_not_recorded_as_an_automatic_blank(tmp_path) -> None:
 
     assert answers[0].read_option is None
     assert answers[0].is_uncertain is True
-    assert "branco" in answers[0].uncertainty_reason
+    assert answers[0].suggestion_source == "image_analysis"
+    assert answers[0].ocr_was_run is False
+    assert "marca" in answers[0].uncertainty_reason
 
 
 def test_multiple_marked_options_need_manual_resolution(tmp_path) -> None:
@@ -205,7 +217,7 @@ def test_multiple_marked_options_need_manual_resolution(tmp_path) -> None:
 
     assert answers[0].read_option is None
     assert answers[0].is_uncertain is True
-    assert "mais de uma" in answers[0].uncertainty_reason
+    assert answers[0].suggestion_source == "image_analysis"
 
 
 def test_layout_with_missing_question_never_shifts_answers_between_students_questions(
@@ -253,3 +265,406 @@ def test_wrong_class_contract_rejects_checkpoint(tmp_path) -> None:
         assert "contrato de classes esperado" in str(error)
     else:
         raise AssertionError("um detector de alternativa não pode carregar como stage1")
+
+
+def _synthetic_option_rows(*marked_rows: int) -> Image.Image:
+    import cv2
+    import numpy as np
+
+    pixels = np.full((220, 400), 245, dtype=np.uint8)
+    row_tops = (30, 65, 100, 135, 170)
+    for index, (letter, top) in enumerate(zip("ABCDE", row_tops, strict=True)):
+        cv2.putText(pixels, f"{letter})", (24, top + 10), cv2.FONT_HERSHEY_SIMPLEX, 0.35, 20, 1)
+        if index in marked_rows:
+            cv2.line(pixels, (14, top + 2), (30, top + 14), 0, 2)
+            cv2.line(pixels, (30, top + 2), (14, top + 14), 0, 2)
+    return Image.fromarray(pixels)
+
+
+def test_image_fallback_finds_complete_vertical_answer_rows() -> None:
+    image = _synthetic_option_rows()
+
+    sequences = find_option_row_sequences(image, 5)
+
+    assert len(sequences) == 1
+    assert len(sequences[0]) == 5
+    assert list(detect_marked_rows(image, sequences[0])) == []
+
+
+def test_image_fallback_rejects_cropped_answer_rows() -> None:
+    image = _synthetic_option_rows().crop((0, 0, 400, 155))
+
+    assert find_option_row_sequences(image, 5) == ()
+
+
+def test_image_fallback_identifies_unique_and_multiple_ink_marks() -> None:
+    rows = find_option_row_sequences(_synthetic_option_rows(), 5)[0]
+
+    single_mark = detect_marked_rows(_synthetic_option_rows(1), rows)
+    multiple_marks = detect_marked_rows(_synthetic_option_rows(1, 4), rows)
+
+    assert single_mark == (1,)
+    assert multiple_marks == (1, 4)
+
+
+def test_option_labels_allow_only_one_missing_label_at_its_expected_position() -> None:
+    recovered = validate_option_labels(("A", None, "C", "D", "E"), 5)
+    incomplete = validate_option_labels(("A", None, "C", None, "E"), 5)
+    out_of_order = validate_option_labels(("A", "C", "B", "D", "E"), 5)
+
+    assert recovered.is_valid is True
+    assert recovered.missing_index == 1
+    assert incomplete.is_valid is False
+    assert out_of_order.is_valid is False
+
+
+def test_evaluation_maps_mark_boxes_to_their_vertical_answer_row() -> None:
+    options = [Box(200, 100 + index * 60, 400, 140 + index * 60, 1.0) for index in range(5)]
+    responses = [Box(5, 295, 25, 315, 1.0), Box(8, 298, 28, 318, 1.0)]
+    multiple_rows = [responses[0], Box(5, 175, 25, 195, 1.0)]
+
+    assert _ground_truth_response_row(options, responses) == 3
+    assert _ground_truth_response_row(options, multiple_rows) is None
+
+
+def _ground_truth_response_row(options: list[Box], responses: list[Box]) -> int | None:
+    if len(options) < 2 or not responses:
+        return None
+    ordered = sorted(options, key=lambda box: box.center_y)
+    gaps = [
+        current.center_y - previous.center_y
+        for previous, current in zip(ordered, ordered[1:], strict=False)
+    ]
+    if not gaps or min(gaps) <= 0:
+        return None
+    typical_gap = median(gaps)
+    matched_rows: list[int] = []
+    for response in responses:
+        distances = sorted(
+            (abs(response.center_y - option.center_y), index)
+            for index, option in enumerate(ordered)
+        )
+        distance, nearest_index = distances[0]
+        tolerance = min(
+            (ordered[nearest_index].y2 - ordered[nearest_index].y1) / 2,
+            typical_gap * 0.45,
+        )
+        if distance > tolerance or distances[1][0] - distance < typical_gap * 0.15:
+            return None
+        matched_rows.append(nearest_index)
+    return matched_rows[0] if len(set(matched_rows)) == 1 else None
+
+
+def test_image_rows_are_anchored_to_matching_yolo_option_boxes() -> None:
+    option_boxes = tuple(
+        Box(10, center - 5, 80, center + 5, 0.9)
+        for center in (40, 80, 120, 160, 200)
+    )
+    matching_rows = tuple(RowBand(center - 8, center + 8) for center in (40, 80, 120, 160, 200))
+    shifted_rows = tuple(RowBand(center - 18, center - 2) for center in (40, 80, 120, 160, 200))
+
+    aligned = YoloAnswerReader._align_option_row_sequences(
+        (shifted_rows, matching_rows), option_boxes
+    )
+
+    assert aligned == (matching_rows,)
+
+
+class SequenceLetterRecognizer:
+    model_version = OCR_MODEL_VERSION
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def recognize(self, image: Image.Image) -> Recognition:
+        del image
+        letter = "ABCDE"[self.calls]
+        self.calls += 1
+        return Recognition(f"{letter})", 0.99)
+
+
+class RasuredSecondLabelRecognizer(SequenceLetterRecognizer):
+    def recognize(self, image: Image.Image) -> Recognition | None:
+        del image
+        call = self.calls
+        self.calls += 1
+        if 1 <= call <= 4:
+            return None
+        letter = {0: "A", 5: "C", 6: "D", 7: "E"}[call]
+        return Recognition(f"{letter})", 0.99)
+
+
+def _reader_with_image_fallback(tmp_path, recognizer: SequenceLetterRecognizer) -> YoloAnswerReader:
+    question_path = tmp_path / "stage1.pt"
+    answer_path = tmp_path / "stage2.pt"
+    question_path.write_bytes(b"stage one")
+    answer_path.write_bytes(b"stage two")
+    return YoloAnswerReader(
+        question_path,
+        answer_path,
+        model_factory=FakeFactory(
+            FakeModel({0: "question"}, [(0, [50, 50, 450, 270], 0.99)]),
+            FakeModel({0: "option", 1: "response"}, []),
+        ),
+        letter_recognizer=recognizer,
+    )
+
+
+def _image_with_marked_options(marked_rows: tuple[int, ...]) -> bytes:
+    from io import BytesIO
+
+    image = Image.new("RGB", (500, 320), "white")
+    image.paste(_synthetic_option_rows(*marked_rows).convert("RGB"), (50, 50))
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def test_yolo_miss_uses_image_rows_and_preserves_human_confirmation(tmp_path) -> None:
+    recognizer = SequenceLetterRecognizer()
+    answer_reader = _reader_with_image_fallback(tmp_path, recognizer)
+
+    answer = answer_reader.read(_image_with_marked_options((1,)), (QuestionToRead(34, 5),))[0]
+
+    assert answer.read_option == "B"
+    assert answer.is_uncertain is True
+    assert answer.suggestion_source == "image_analysis"
+    assert answer.ocr_was_run is True
+    assert recognizer.calls == 5
+
+
+def test_ambiguous_yolo_marks_use_its_separated_option_rows_as_image_anchors(tmp_path) -> None:
+    from io import BytesIO
+
+    from PIL import ImageDraw
+
+    option_detections = [
+        (0, [10, 55 + index * 35, 100, 75 + index * 35], 0.92)
+        for index in range(5)
+    ]
+    response_detections = [
+        (1, [15, 95, 35, 105], 0.91),
+        (1, [20, 94, 40, 106], 0.89),
+    ]
+    answer_reader = reader(
+        tmp_path,
+        [*option_detections, *response_detections],
+    )
+    recognizer = SequenceLetterRecognizer()
+    answer_reader.letter_recognizer = recognizer
+    page = Image.new("RGB", (500, 500), "white")
+    draw = ImageDraw.Draw(page)
+    draw.line((40, 115, 55, 135), fill="black", width=3)
+    draw.line((55, 115, 40, 135), fill="black", width=3)
+    output = BytesIO()
+    page.save(output, format="PNG")
+
+    answer = answer_reader.read(output.getvalue(), (QuestionToRead(34, 5),))[0]
+
+    assert answer.read_option == "B"
+    assert answer.suggestion_source == "image_analysis"
+    assert answer.ocr_was_run is True
+    assert recognizer.calls == 5
+
+
+def test_yolo_miss_with_no_mark_stays_in_manual_review(tmp_path) -> None:
+    answer_reader = _reader_with_image_fallback(tmp_path, SequenceLetterRecognizer())
+
+    answer = answer_reader.read(_image_with_marked_options(()), (QuestionToRead(34, 5),))[0]
+
+    assert answer.read_option is None
+    assert answer.is_uncertain is True
+    assert answer.suggestion_source == "image_analysis"
+    assert answer.ocr_was_run is False
+    assert "marca" in answer.uncertainty_reason.lower()
+
+
+def test_yolo_miss_with_multiple_marks_stays_in_manual_review(tmp_path) -> None:
+    answer_reader = _reader_with_image_fallback(tmp_path, SequenceLetterRecognizer())
+
+    answer = answer_reader.read(_image_with_marked_options((1, 4)), (QuestionToRead(34, 5),))[0]
+
+    assert answer.read_option is None
+    assert answer.is_uncertain is True
+    assert answer.suggestion_source == "image_analysis"
+    assert "mais de uma" in answer.uncertainty_reason.lower()
+
+
+def test_yolo_miss_can_recover_a_single_rasured_label_from_its_sequence_slot(tmp_path) -> None:
+    recognizer = RasuredSecondLabelRecognizer()
+    answer_reader = _reader_with_image_fallback(tmp_path, recognizer)
+
+    answer = answer_reader.read(_image_with_marked_options((1,)), (QuestionToRead(34, 5),))[0]
+
+    assert answer.read_option == "B"
+    assert answer.is_uncertain is True
+    assert answer.suggestion_source == "image_analysis"
+    assert answer.ocr_was_run is True
+
+
+def test_yolo_miss_with_cropped_alternatives_stays_in_manual_review(tmp_path) -> None:
+    from io import BytesIO
+
+    cropped_page = Image.open(BytesIO(_image_with_marked_options((1,)))).crop((0, 0, 500, 195))
+    output = BytesIO()
+    cropped_page.save(output, format="PNG")
+    answer_reader = _reader_with_image_fallback(tmp_path, SequenceLetterRecognizer())
+
+    answer = answer_reader.read(output.getvalue(), (QuestionToRead(34, 5),))[0]
+
+    assert answer.read_option is None
+    assert answer.is_uncertain is True
+    assert answer.suggestion_source == "image_analysis"
+    assert "alternativas" in answer.uncertainty_reason.lower()
+
+
+def test_real_photo_yolo_and_ocr_cpu_regression() -> None:
+    import os
+
+    from gabaritai_ml.ocr import PaddleLetterRecognizer
+
+    image_path = Path(os.environ.get("GABARITAI_REAL_REGRESSION_IMAGE", "/regression/reference.png"))
+    question_weights = Path(os.environ.get("YOLO_STAGE1_WEIGHTS", "/models/stage1/weights/best.pt"))
+    answer_weights = Path(os.environ.get("YOLO_STAGE2_WEIGHTS", "/models/stage2/weights/best.pt"))
+    ocr_model_dir = Path(os.environ.get("OCR_MODEL_DIR", "/opt/models/latin-pp-ocrv5-mobile-rec"))
+    if not all(path.is_file() for path in (image_path, question_weights, answer_weights)):
+        pytest.skip("A foto e os pesos reais só existem no ambiente local de regressão.")
+
+    answer_reader = YoloAnswerReader(
+        question_weights,
+        answer_weights,
+        letter_recognizer=PaddleLetterRecognizer(ocr_model_dir),
+        device="cpu",
+    )
+    start = perf_counter()
+    answers = answer_reader.read(
+        image_path.read_bytes(),
+        (QuestionToRead(34, 5), QuestionToRead(35, 5)),
+    )
+    latency = perf_counter() - start
+
+    assert [answer.read_option for answer in answers] == ["B", "E"]
+    assert all(answer.suggestion_source == "image_analysis" for answer in answers)
+    assert all(answer.ocr_was_run for answer in answers)
+    assert all(answer.is_uncertain for answer in answers)
+    print(f"CPU real-photo regression: 2/2 expected suggestions in {latency:.3f}s")
+
+
+def test_real_holdout_labels_report_cpu_answer_reading_quality() -> None:
+    import os
+    from pathlib import Path
+    from statistics import mean
+
+    import numpy as np
+
+    from gabaritai_ml.ocr import PaddleLetterRecognizer
+
+    split = os.environ.get("GABARITAI_HOLDOUT_SPLIT", "test")
+    holdout = Path(os.environ.get("GABARITAI_HOLDOUT_DIR", "/evaluation/stage2")) / split
+    image_dir = holdout / "images"
+    label_dir = holdout / "labels"
+    question_weights = Path(os.environ.get("YOLO_STAGE1_WEIGHTS", "/models/stage1/weights/best.pt"))
+    answer_weights = Path(os.environ.get("YOLO_STAGE2_WEIGHTS", "/models/stage2/weights/best.pt"))
+    ocr_model_dir = Path(os.environ.get("OCR_MODEL_DIR", "/opt/models/latin-pp-ocrv5-mobile-rec"))
+    if not image_dir.is_dir() or not label_dir.is_dir():
+        pytest.skip("O split de teste rotulado só está montado no Compose local.")
+
+    answer_reader = YoloAnswerReader(
+        question_weights,
+        answer_weights,
+        letter_recognizer=PaddleLetterRecognizer(ocr_model_dir),
+        device="cpu",
+    )
+    latencies: list[float] = []
+    correct_suggestions = 0
+    wrong_suggestions = 0
+    reviewed = 0
+    answerable = 0
+    review_reasons: dict[str, int] = {}
+    skipped_unusable_labels = 0
+    false_positive_unanswerable: list[tuple[str, str]] = []
+    labeled_images = sorted(label_dir.glob("*.txt"))
+    assert labeled_images, "O split independente precisa conter rótulos YOLO."
+
+    for label_path in labeled_images:
+        matches = list(image_dir.glob(f"{label_path.stem}.*"))
+        assert len(matches) == 1, "Cada rótulo do split precisa ter exatamente uma imagem."
+        image = Image.open(matches[0]).convert("RGB")
+        width, height = image.size
+        options: list[Box] = []
+        responses: list[Box] = []
+        for line in label_path.read_text(encoding="utf-8").splitlines():
+            values = line.split()
+            assert len(values) == 5, "Rótulos de avaliação devem seguir o formato YOLO XYWH."
+            class_id, center_x, center_y, box_width, box_height = map(float, values)
+            box = Box(
+                (center_x - box_width / 2) * width,
+                (center_y - box_height / 2) * height,
+                (center_x + box_width / 2) * width,
+                (center_y + box_height / 2) * height,
+                1.0,
+            )
+            (options if int(class_id) == 0 else responses).append(box)
+        options.sort(key=lambda box: box.center_y)
+        if len(options) < 2:
+            skipped_unusable_labels += 1
+            continue
+        expected_index = _ground_truth_response_row(options, responses)
+        expected = chr(ord("A") + expected_index) if expected_index is not None else None
+
+        question = QuestionToRead(1, len(options))
+        start = perf_counter()
+        detections = answer_reader._predict(answer_reader.answer_model, image, OPTION_IMAGE_SIZE)
+        predicted_options = sorted(detections.get("option", ()), key=lambda box: box.center_y)
+        if answer_reader._has_separated_vertical_options(predicted_options, len(options)):
+            yolo_suggestion = answer_reader._suggest_option(
+                question,
+                predicted_options,
+                detections.get("response", ()),
+                image,
+                answer_reader.letter_recognizer.recognize,
+            )
+            suggestion = (
+                yolo_suggestion
+                if yolo_suggestion.read_option is not None
+                else answer_reader._suggest_from_image(question, image, tuple(predicted_options))
+            )
+        else:
+            suggestion = answer_reader._suggest_from_image(question, image)
+        latencies.append(perf_counter() - start)
+        if expected is None:
+            if suggestion.read_option is None:
+                reviewed += 1
+                reason = suggestion.uncertainty_reason or "Sem motivo informado"
+                review_reasons[reason] = review_reasons.get(reason, 0) + 1
+            else:
+                wrong_suggestions += 1
+                false_positive_unanswerable.append((label_path.name, suggestion.read_option))
+        else:
+            answerable += 1
+            if suggestion.read_option == expected:
+                correct_suggestions += 1
+            elif suggestion.read_option is None:
+                reviewed += 1
+                reason = suggestion.uncertainty_reason or "Sem motivo informado"
+                review_reasons[reason] = review_reasons.get(reason, 0) + 1
+            else:
+                wrong_suggestions += 1
+
+    total = len(labeled_images)
+    report = {
+        "labeled_questions": total,
+        "evaluated_questions": total - skipped_unusable_labels,
+        "skipped_unusable_labels": skipped_unusable_labels,
+        "answerable_questions": answerable,
+        "suggested_questions": correct_suggestions + wrong_suggestions,
+        "correct_suggestions": correct_suggestions,
+        "wrong_suggestions": wrong_suggestions,
+        "manual_read_rate": round(reviewed / max(1, total - skipped_unusable_labels), 4),
+        "review_reasons": review_reasons,
+        "false_positive_unanswerable": false_positive_unanswerable[:10],
+        "mean_latency_seconds": round(mean(latencies), 3),
+        "p95_latency_seconds": round(float(np.percentile(latencies, 95)), 3),
+    }
+    print(f"Independent CPU full answer reading {split} split: {report}")
+    assert wrong_suggestions == 0, "O fallback não deve sugerir uma letra errada no holdout."

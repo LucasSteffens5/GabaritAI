@@ -221,6 +221,8 @@ def test_submission_result_detail_combines_manual_decisions_and_answer_key(
             "uncertainty_reason": None,
             "model_version": None,
             "ocr_model_version": None,
+            "suggestion_source": None,
+            "ocr_was_run": None,
         },
         {
             "question_number": 2,
@@ -233,6 +235,8 @@ def test_submission_result_detail_combines_manual_decisions_and_answer_key(
             "uncertainty_reason": None,
             "model_version": None,
             "ocr_model_version": None,
+            "suggestion_source": None,
+            "ocr_was_run": None,
         },
     ]
 
@@ -277,6 +281,8 @@ def test_rejected_submission_detail_exposes_key_without_response_data(
             "uncertainty_reason": None,
             "model_version": None,
             "ocr_model_version": None,
+            "suggestion_source": None,
+            "ocr_was_run": None,
         },
         {
             "question_number": 2,
@@ -289,6 +295,8 @@ def test_rejected_submission_detail_exposes_key_without_response_data(
             "uncertainty_reason": None,
             "model_version": None,
             "ocr_model_version": None,
+            "suggestion_source": None,
+            "ocr_was_run": None,
         },
     ]
 
@@ -356,6 +364,8 @@ def test_review_detail_marks_uncertain_answers_and_keeps_exam_data_isolated(
         "uncertainty_reason": "baixa confiança",
         "model_version": None,
         "ocr_model_version": None,
+        "suggestion_source": None,
+        "ocr_was_run": None,
     }
     assert first_summary["total_submissions"] == 1
     assert first_summary["average_grade"] is None

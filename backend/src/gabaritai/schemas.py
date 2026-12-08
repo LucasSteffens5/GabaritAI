@@ -158,6 +158,8 @@ class SubmissionAnswerRead(ApiModel):
     confidence: float | None
     model_version: str | None
     ocr_model_version: str | None = None
+    suggestion_source: Literal["yolo_boxes", "image_analysis"] | None = None
+    ocr_was_run: bool | None = None
     is_uncertain: bool
     uncertainty_reason: str | None
     manual_override: str | None
@@ -192,6 +194,8 @@ class ReviewQuestion(ApiModel):
     confidence: float | None
     uncertainty_reason: str
     ocr_model_version: str | None = None
+    suggestion_source: Literal["yolo_boxes", "image_analysis"] | None = None
+    ocr_was_run: bool | None = None
 
 
 class ReviewQueueItem(ApiModel):
@@ -219,6 +223,8 @@ class GradingResult(ApiModel):
     uncertainty_reason: str | None
     model_version: str
     ocr_model_version: str | None = None
+    suggestion_source: Literal["yolo_boxes", "image_analysis"] | None = None
+    ocr_was_run: bool | None = None
 
 
 class SubmissionPage(ApiModel):
@@ -266,6 +272,8 @@ class ResultQuestion(ApiModel):
     uncertainty_reason: str | None
     model_version: str | None
     ocr_model_version: str | None = None
+    suggestion_source: Literal["yolo_boxes", "image_analysis"] | None = None
+    ocr_was_run: bool | None = None
 
 
 class SubmissionResultDetail(SubmissionSummary):

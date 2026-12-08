@@ -1,0 +1,6 @@
+FROM gabaritai-inference
+
+WORKDIR /opt/gabaritai
+RUN python -m pip install --no-cache-dir pytest==9.0.2
+COPY mlops/pipeline/gabaritai_ml /opt/gabaritai/gabaritai_ml
+COPY mlops/pipeline/tests /opt/gabaritai/tests

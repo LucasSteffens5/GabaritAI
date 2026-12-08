@@ -3229,6 +3229,32 @@
               }
             ],
             "title": "Ocr Model Version"
+          },
+          "suggestion_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "yolo_boxes",
+                  "image_analysis"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion Source"
+          },
+          "ocr_was_run": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Was Run"
           }
         },
         "additionalProperties": false,
@@ -3295,6 +3321,32 @@
               }
             ],
             "title": "Ocr Model Version"
+          },
+          "suggestion_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "yolo_boxes",
+                  "image_analysis"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion Source"
+          },
+          "ocr_was_run": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Was Run"
           }
         },
         "additionalProperties": false,
@@ -3427,6 +3479,32 @@
               }
             ],
             "title": "Ocr Model Version"
+          },
+          "suggestion_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "yolo_boxes",
+                  "image_analysis"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion Source"
+          },
+          "ocr_was_run": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Was Run"
           },
           "is_uncertain": {
             "type": "boolean",

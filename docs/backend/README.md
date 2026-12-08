@@ -13,5 +13,6 @@ Documente nesta área serviços, regras de negócio, persistência, segurança e
 | 005 | Painel de Resultados e Espelho de Correção por Aluno | concluída | [Spec](005-exam-results/spec.md) · [Tarefas](005-exam-results/tasks.md) |
 | 006 | Quality gate real no upload de fotos | em revisão de aceitação | [Spec](006-real-image-quality-gate/spec.md) · [Tarefas](006-real-image-quality-gate/tasks.md) |
 | 007 | Servir pesos YOLO26 e processar notas oficiais | concluída | [Spec](007-production-yolo-grading/spec.md) · [Tarefas](007-production-yolo-grading/tasks.md) |
+| 008 | Proveniência e motivos da leitura automática | em implementação | [Spec](008-image-reading-provenance/spec.md) · [Tarefas](008-image-reading-provenance/tasks.md) |
 
 Adicione uma linha por funcionalidade. Exemplo de formato: `001 | Nome da funcionalidade | rascunho | 001-nome/spec.md`. Os exemplos dos modelos são ilustrativos e não representam demandas aprovadas.

@@ -215,6 +215,8 @@ def submission_result_detail(session: Session, submission_id: str) -> Submission
                         uncertainty_reason=None,
                         model_version=None,
                         ocr_model_version=None,
+                        suggestion_source=None,
+                        ocr_was_run=None,
                     )
                 )
                 continue
@@ -233,6 +235,8 @@ def submission_result_detail(session: Session, submission_id: str) -> Submission
                     uncertainty_reason=answer.uncertainty_reason,
                     model_version=answer.model_version,
                     ocr_model_version=answer.ocr_model_version,
+                    suggestion_source=answer.suggestion_source,
+                    ocr_was_run=answer.ocr_was_run,
                 )
             )
         correct_count = sum(answer.is_correct is True for answer in submission.answers)

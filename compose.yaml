@@ -133,6 +133,34 @@ services:
       front-e2e:
         condition: service_healthy
 
+  inference-tests:
+    build:
+      context: .
+      dockerfile: mlops/inference/Dockerfile.tests
+    profiles: ["test"]
+    working_dir: /opt/gabaritai
+    command: ["python", "-m", "pytest", "-q", "/opt/gabaritai/tests"]
+    environment:
+      YOLO_STAGE1_WEIGHTS: /models/stage1/weights/best.pt
+      YOLO_STAGE2_WEIGHTS: /models/stage2/weights/best.pt
+      OCR_MODEL_DIR: /opt/models/latin-pp-ocrv5-mobile-rec
+      YOLO_DEVICE: cpu
+      GABARITAI_REAL_REGRESSION_IMAGE: /regression/reference.png
+      GABARITAI_HOLDOUT_DIR: /evaluation/stage2
+    volumes:
+      - type: bind
+        source: ${YOLO_WEIGHTS_DIR:-D:/datasets/dataset_v0/auditoria/v1/experiments/yolo26m-dataset-v1-20261207/yolo26m-dataset-v1-20261207}
+        target: /models
+        read_only: true
+      - type: bind
+        source: ./artifacts/local-regression
+        target: /regression
+        read_only: true
+      - type: bind
+        source: ${YOLO_WEIGHTS_DIR:-D:/datasets/dataset_v0/auditoria/v1/experiments/yolo26m-dataset-v1-20261207/yolo26m-dataset-v1-20261207}/prepared/stage2
+        target: /evaluation/stage2
+        read_only: true
+
   lighthouse:
     image: mcr.microsoft.com/playwright:v1.65.0-noble
     profiles: ["test"]

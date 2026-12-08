@@ -99,6 +99,15 @@ describe('API client', () => {
     await expect(apiRequest('/exams')).rejects.toMatchObject({ kind: 'http', status: 503, body: null })
   })
 
+  it('classifies malformed successful JSON responses as invalid responses', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{broken', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })))
+
+    await expect(apiRequest('/exams')).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
   it('normalizes network failures and accepts an empty 204 response', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new TypeError('offline'))
       .mockResolvedValueOnce(new Response(null, { status: 204 })))

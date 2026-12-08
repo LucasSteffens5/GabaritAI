@@ -28,6 +28,8 @@ class FixedTestAnswerReader:
                 is_uncertain=True,
                 uncertainty_reason="Confirme a sugestão na foto.",
                 model_version="test-checkpoints",
+                suggestion_source="yolo_boxes",
+                ocr_was_run=True,
             )
             for question in questions
         ]

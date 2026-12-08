@@ -9,6 +9,7 @@ import {
   type ExamDetail,
   type ExamPage,
 } from '../api/client'
+import { userFriendlyApiError } from '../api/error-messages'
 import ExamUploadPanel from '../components/upload/ExamUploadPanel.vue'
 
 const route = useRoute()
@@ -33,9 +34,7 @@ function selectExam(event: Event) {
 }
 
 function errorMessage(error: ApiClientError | null): string {
-  if (!error) return 'Não foi possível carregar as provas.'
-  if (error.kind === 'http') return error.body?.message ?? 'O servidor não conseguiu carregar as provas.'
-  return error.message
+  return userFriendlyApiError(error, 'Não foi possível carregar as provas. Tente novamente.')
 }
 </script>
 

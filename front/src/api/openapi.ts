@@ -595,6 +595,10 @@ export interface components {
             model_version: string | null;
             /** Ocr Model Version */
             ocr_model_version?: string | null;
+            /** Suggestion Source */
+            suggestion_source?: ("yolo_boxes" | "image_analysis") | null;
+            /** Ocr Was Run */
+            ocr_was_run?: boolean | null;
         };
         /** ReviewQuestion */
         ReviewQuestion: {
@@ -610,6 +614,10 @@ export interface components {
             uncertainty_reason: string;
             /** Ocr Model Version */
             ocr_model_version?: string | null;
+            /** Suggestion Source */
+            suggestion_source?: ("yolo_boxes" | "image_analysis") | null;
+            /** Ocr Was Run */
+            ocr_was_run?: boolean | null;
         };
         /** ReviewQueue */
         ReviewQueue: {
@@ -656,6 +664,10 @@ export interface components {
             model_version: string | null;
             /** Ocr Model Version */
             ocr_model_version?: string | null;
+            /** Suggestion Source */
+            suggestion_source?: ("yolo_boxes" | "image_analysis") | null;
+            /** Ocr Was Run */
+            ocr_was_run?: boolean | null;
             /** Is Uncertain */
             is_uncertain: boolean;
             /** Uncertainty Reason */

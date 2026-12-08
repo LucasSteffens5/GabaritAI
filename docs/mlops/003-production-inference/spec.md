@@ -5,6 +5,8 @@
 - **Última atualização:** 2026-12-08
 - **Relacionadas:** [BACKEND-007](../../backend/007-production-yolo-grading/spec.md) · [MLOPS-002](../002-dual-runtime-training/spec.md)
 
+O fallback por imagem quando o detector de alternativas não consegue associar uma marca está especificado em [MLOPS-004](../004-image-answer-fallback/spec.md).
+
 ## Objetivo
 
 Servir na rede privada do Compose os dois checkpoints YOLO26 selecionados, com o mesmo contrato de classes e tamanhos de imagem esperado pela aplicação.

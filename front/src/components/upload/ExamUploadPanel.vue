@@ -17,6 +17,12 @@ import {
   type SubmissionSummary,
   type UploadProgress,
 } from '../../api/client'
+import {
+  qualityFailureGuidance,
+  qualityFailureLabel,
+  userFriendlyApiError,
+  userFriendlyApiMessage,
+} from '../../api/error-messages'
 
 interface PendingPhoto {
   id: number
@@ -88,7 +94,11 @@ const gradingPending = computed(() => {
 watch(gradingJob.data, async (job) => {
   if (!job || job.status === 'QUEUED' || job.status === 'RUNNING') return
   if (job.status === 'FAILED') {
-    liveMessage.value = job.error_message ?? 'A correção falhou. Tente novamente.'
+    liveMessage.value = userFriendlyApiMessage(
+      'GRADING_FAILED',
+      job.error_message,
+      'A correção automática falhou. Tente novamente.',
+    )
     return
   }
   liveMessage.value = job.processed_count === 0
@@ -110,7 +120,10 @@ const uploadMutation = useMutation({
   ),
   onSuccess: (result, variables) => {
     const savedIndexes = new Set(result.items.map((item) => item.index))
-    const errors = new Map(result.errors.map((item) => [item.index, item.message]))
+    const errors = new Map(result.errors.map((item) => [
+      item.index,
+      userFriendlyApiMessage(item.code, item.message, 'Não foi possível salvar esta foto.'),
+    ]))
     pendingPhotos.value = pendingPhotos.value.flatMap((photo) => {
       const index = variables.entries.findIndex((entry) => entry.id === photo.id)
       if (index < 0) return [photo]
@@ -173,21 +186,24 @@ const deleteMutation = useMutation({
 })
 
 function errorMessage(error: ApiClientError): string {
-  if (error.kind === 'http') return error.body?.message ?? 'Não foi possível concluir a operação.'
-  return error.message
+  return userFriendlyApiError(error, 'Não foi possível concluir a operação. Tente novamente.')
 }
 
 function gradeErrorMessage(): string {
   const job = gradingJob.data.value
-  if (job?.status === 'FAILED') return job.error_message ?? 'A correção falhou. Tente novamente.'
+  if (job?.status === 'FAILED') {
+    return userFriendlyApiMessage(
+      'GRADING_FAILED',
+      job.error_message,
+      'A correção automática falhou. Tente novamente.',
+    )
+  }
   if (gradingJob.isError.value && gradingJob.error.value) {
     return errorMessage(gradingJob.error.value)
   }
   const error = gradingMutation.error.value
   if (!error) return ''
-  return error.kind === 'http'
-    ? error.body?.message ?? 'Não foi possível iniciar a correção.'
-    : error.message
+  return userFriendlyApiError(error, 'Não foi possível iniciar a correção. Tente novamente.')
 }
 
 function addFiles(files: FileList | readonly File[]) {
@@ -286,26 +302,6 @@ function imageUrl(item: SubmissionSummary): string {
   const url = new URL(resolveImageUrl(item.image_url))
   url.searchParams.set('updated', item.updated_at ?? item.created_at ?? item.id)
   return url.toString()
-}
-
-function reasonLabel(reason: string): string {
-  const labels: Record<string, string> = {
-    BAD_ANGLE: 'Ângulo ruim',
-    TOO_DARK: 'Muito escura',
-    CROPPED: 'Cortada',
-    DAMAGED_OR_BLURRY: 'Danificada ou borrada',
-  }
-  return labels[reason] ?? reason
-}
-
-function reasonGuidance(reasons: string[]): string {
-  const guidance: Record<string, string> = {
-    BAD_ANGLE: 'Fotografe de cima, com o celular paralelo à folha.',
-    TOO_DARK: 'Ilumine a folha por igual e evite sombras sobre as respostas.',
-    CROPPED: 'Inclua a folha inteira, com os quatro cantos e uma margem visível.',
-    DAMAGED_OR_BLURRY: 'Estabilize o celular e foque a câmera na folha.',
-  }
-  return [...new Set(reasons.map((reason) => guidance[reason]).filter(Boolean))].join(' ')
 }
 
 onBeforeUnmount(() => {
@@ -618,11 +614,11 @@ onBeforeUnmount(() => {
             v-for="reason in item.quality_failure_reasons"
             :key="reason"
           >
-            {{ reasonLabel(reason) }}
+            {{ qualityFailureLabel(reason) }}
           </li>
         </ul>
         <p class="muted-copy quality-guidance">
-          {{ reasonGuidance(item.quality_failure_reasons) }}
+          {{ qualityFailureGuidance(item.quality_failure_reasons) }}
         </p>
         <p
           v-if="replacementErrors[item.id]"

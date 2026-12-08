@@ -154,6 +154,8 @@ class GradingEngineService:
                             confidence=result.confidence,
                             model_version=result.model_version,
                             ocr_model_version=result.ocr_model_version,
+                            suggestion_source=result.suggestion_source,
+                            ocr_was_run=result.ocr_was_run,
                             is_uncertain=uncertain,
                             uncertainty_reason=result.uncertainty_reason if uncertain else None,
                             is_correct=(
@@ -256,6 +258,8 @@ class GradingEngineService:
                             confidence=answer.confidence,
                             uncertainty_reason=answer.uncertainty_reason or "",
                             ocr_model_version=answer.ocr_model_version,
+                            suggestion_source=answer.suggestion_source,
+                            ocr_was_run=answer.ocr_was_run,
                         )
                         for answer, question in answers
                     ],

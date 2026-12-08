@@ -15,6 +15,7 @@ import {
   type ReviewQueue,
   type SubmissionDetail,
 } from '../api/client'
+import { detectionFailureMessage, userFriendlyApiError } from '../api/error-messages'
 
 const route = useRoute()
 const router = useRouter()
@@ -160,9 +161,7 @@ const resolveMutation = useMutation<SubmissionDetail, ApiClientError, {
       retryDecision.value = null
       return
     }
-    saveError.value = error.kind === 'http'
-      ? error.body?.message ?? 'Não foi possível salvar a decisão.'
-      : error.message
+    saveError.value = userFriendlyApiError(error, 'Não foi possível salvar a resposta. Confira os dados e tente novamente.')
   },
 })
 
@@ -187,9 +186,13 @@ function retrySave() {
 }
 
 function imageErrorMessage(error: ApiClientError | null): string {
-  if (!error) return 'Não foi possível carregar a prova.'
-  if (error.kind === 'http') return error.body?.message ?? 'Não foi possível carregar a prova.'
-  return error.message
+  return userFriendlyApiError(error, 'Não foi possível carregar a prova. Tente novamente.')
+}
+
+function ocrLabel(version: string): string {
+  return version.toLowerCase().includes('ocrv5')
+    ? 'PaddleOCR v5 (CPU)'
+    : 'Leitor OCR executado na CPU'
 }
 
 function setScale(nextScale: number) {
@@ -499,14 +502,43 @@ function retryImage() {
         >
           Questão {{ currentQuestion.question_number }}
         </h2>
+        <div
+          class="review-detection-state"
+          :class="currentQuestion.read_option === null ? 'is-failed' : 'has-suggestion'"
+          role="status"
+          aria-live="polite"
+        >
+          <strong>{{ currentQuestion.read_option === null ? 'Detecção automática falhou' : 'Sugestão automática pendente de confirmação' }}</strong>
+          <p v-if="currentQuestion.read_option === null">
+            Nenhuma alternativa foi identificada com segurança. Confira a foto e selecione a resposta.
+          </p>
+          <p v-else>
+            O sistema sugeriu {{ currentQuestion.read_option }}. Confira a marcação na foto antes de confirmar.
+          </p>
+        </div>
         <dl class="review-hypothesis">
           <div><dt>Sugestão do sistema</dt><dd>{{ currentQuestion.read_option ?? 'Sem sugestão' }}</dd></div>
-          <div><dt>Confiança</dt><dd>{{ currentQuestion.confidence === null ? 'Indisponível' : `${Math.round(currentQuestion.confidence * 100)}%` }}</dd></div>
+          <div><dt>Confiança</dt><dd>{{ currentQuestion.confidence === null ? 'Não calculada' : `${Math.round(currentQuestion.confidence * 100)}%` }}</dd></div>
+          <div>
+            <dt>Origem da leitura</dt>
+            <dd>{{ currentQuestion.suggestion_source === 'yolo_boxes' ? 'Detecção YOLO' : currentQuestion.suggestion_source === 'image_analysis' ? 'Análise da imagem' : currentQuestion.ocr_was_run === null || currentQuestion.ocr_was_run === undefined ? 'Não registrada (leitura histórica)' : 'Detecção não concluída' }}</dd>
+          </div>
+          <div>
+            <dt>OCR executado</dt>
+            <dd>{{ currentQuestion.ocr_was_run === true ? 'Sim' : currentQuestion.ocr_was_run === false ? 'Não' : 'Não registrado (leitura histórica)' }}</dd>
+          </div>
           <div v-if="currentQuestion.ocr_model_version">
             <dt>Leitor OCR</dt>
-            <dd>{{ currentQuestion.ocr_model_version }}</dd>
+            <dd :title="currentQuestion.ocr_model_version">
+              {{ ocrLabel(currentQuestion.ocr_model_version) }}
+            </dd>
           </div>
-          <div><dt>Motivo</dt><dd>{{ currentQuestion.uncertainty_reason }}</dd></div>
+          <div v-if="currentQuestion.read_option === null">
+            <dt>Motivo da falha</dt>
+            <dd>
+              {{ detectionFailureMessage(currentQuestion.uncertainty_reason) }}
+            </dd>
+          </div>
         </dl>
         <p>Escolha a resposta final para esta questão.</p>
         <div
