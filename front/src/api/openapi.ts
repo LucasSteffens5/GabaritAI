@@ -210,6 +210,23 @@ export interface paths {
         patch: operations["submission_replace_image_api_v1_submissions__submission_id__replace_image_patch"];
         trace?: never;
     };
+    "/api/v1/submissions/{submission_id}/quality-override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submission Quality Override */
+        post: operations["submission_quality_override_api_v1_submissions__submission_id__quality_override_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/submissions/{submission_id}": {
         parameters: {
             query?: never;
@@ -296,6 +313,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/submissions/{submission_id}/question-links/{question_number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Question Link */
+        patch: operations["question_link_api_v1_submissions__submission_id__question_links__question_number__patch"];
+        trace?: never;
+    };
     "/api/v1/submissions/{submission_id}/answers/{question_number}/resolve": {
         parameters: {
             query?: never;
@@ -338,6 +372,8 @@ export interface components {
         AnswerKeyQuestionInput: {
             /** Question Number */
             question_number: number;
+            /** Printed Number */
+            printed_number?: number | null;
             /** Options Count */
             options_count: number;
             /** Answer Key */
@@ -376,6 +412,15 @@ export interface components {
             student_identifier: string;
             /** Image */
             image: string;
+        };
+        /** DetectedQuestionRegion */
+        DetectedQuestionRegion: {
+            /** Id */
+            id: string;
+            /** Detected Printed Number */
+            detected_printed_number?: number | null;
+            /** Region */
+            region: number[];
         };
         /** ErrorDetail */
         ErrorDetail: {
@@ -530,14 +575,32 @@ export interface components {
             /** Updated At */
             updated_at: string | null;
         };
+        /** QualityOverrideRequest */
+        QualityOverrideRequest: {
+            /** Justification */
+            justification: string;
+            /** Responsible Name */
+            responsible_name: string;
+            /** Expected Image Revision */
+            expected_image_revision: number;
+        };
         /** QuestionInput */
         QuestionInput: {
             /** Question Number */
             question_number: number;
+            /** Printed Number */
+            printed_number?: number | null;
             /** Options Count */
             options_count?: number | null;
             /** Answer Key */
             answer_key?: string | null;
+        };
+        /** QuestionLinkRequest */
+        QuestionLinkRequest: {
+            /** Region Id */
+            region_id: string;
+            /** Expected Image Revision */
+            expected_image_revision: number;
         };
         /** QuestionRead */
         QuestionRead: {
@@ -553,6 +616,8 @@ export interface components {
             exam_id: string;
             /** Question Number */
             question_number: number;
+            /** Printed Number */
+            printed_number: number;
             /** Options Count */
             options_count: number;
             /** Answer Key */
@@ -577,6 +642,8 @@ export interface components {
         ResultQuestion: {
             /** Question Number */
             question_number: number;
+            /** Printed Number */
+            printed_number: number;
             /** Read Option */
             read_option: string | null;
             /** Manual Override */
@@ -604,6 +671,19 @@ export interface components {
         ReviewQuestion: {
             /** Question Number */
             question_number: number;
+            /** Printed Number */
+            printed_number: number;
+            /** Detected Printed Number */
+            detected_printed_number?: number | null;
+            /**
+             * Question Located
+             * @default true
+             */
+            question_located: boolean;
+            /** Question Region */
+            question_region?: number[] | null;
+            /** Question Region Id */
+            question_region_id?: string | null;
             /** Valid Options */
             valid_options: string[];
             /** Read Option */
@@ -639,6 +719,20 @@ export interface components {
             student_identifier: string;
             /** Image Url */
             image_url: string;
+            /**
+             * Image Revision
+             * @default 1
+             */
+            image_revision: number;
+            /**
+             * Coverage Complete
+             * @default true
+             */
+            coverage_complete: boolean;
+            /** Missing Printed Numbers */
+            missing_printed_numbers?: number[];
+            /** Question Regions */
+            question_regions?: components["schemas"]["DetectedQuestionRegion"][];
             /** Questions */
             questions: components["schemas"]["ReviewQuestion"][];
         };
@@ -668,6 +762,17 @@ export interface components {
             suggestion_source?: ("yolo_boxes" | "image_analysis") | null;
             /** Ocr Was Run */
             ocr_was_run?: boolean | null;
+            /**
+             * Question Located
+             * @default true
+             */
+            question_located: boolean;
+            /** Detected Printed Number */
+            detected_printed_number?: number | null;
+            /** Question Region */
+            question_region?: number[] | null;
+            /** Question Region Id */
+            question_region_id?: string | null;
             /** Is Uncertain */
             is_uncertain: boolean;
             /** Uncertainty Reason */
@@ -700,6 +805,22 @@ export interface components {
             quality_gate_status: "PENDING" | "APPROVED" | "REJECTED";
             /** Quality Failure Reasons */
             quality_failure_reasons: ("BAD_ANGLE" | "TOO_DARK" | "CROPPED" | "DAMAGED_OR_BLURRY")[];
+            /** Quality Override Reason */
+            quality_override_reason?: string | null;
+            /** Quality Override By */
+            quality_override_by?: string | null;
+            /** Quality Override At */
+            quality_override_at?: string | null;
+            /**
+             * Image Revision
+             * @default 1
+             */
+            image_revision: number;
+            /**
+             * Coverage Complete
+             * @default true
+             */
+            coverage_complete: boolean;
             /**
              * Grading Status
              * @enum {string}
@@ -748,6 +869,22 @@ export interface components {
             quality_gate_status: "PENDING" | "APPROVED" | "REJECTED";
             /** Quality Failure Reasons */
             quality_failure_reasons: ("BAD_ANGLE" | "TOO_DARK" | "CROPPED" | "DAMAGED_OR_BLURRY")[];
+            /** Quality Override Reason */
+            quality_override_reason?: string | null;
+            /** Quality Override By */
+            quality_override_by?: string | null;
+            /** Quality Override At */
+            quality_override_at?: string | null;
+            /**
+             * Image Revision
+             * @default 1
+             */
+            image_revision: number;
+            /**
+             * Coverage Complete
+             * @default true
+             */
+            coverage_complete: boolean;
             /**
              * Grading Status
              * @enum {string}
@@ -796,6 +933,22 @@ export interface components {
             quality_gate_status: "PENDING" | "APPROVED" | "REJECTED";
             /** Quality Failure Reasons */
             quality_failure_reasons: ("BAD_ANGLE" | "TOO_DARK" | "CROPPED" | "DAMAGED_OR_BLURRY")[];
+            /** Quality Override Reason */
+            quality_override_reason?: string | null;
+            /** Quality Override By */
+            quality_override_by?: string | null;
+            /** Quality Override At */
+            quality_override_at?: string | null;
+            /**
+             * Image Revision
+             * @default 1
+             */
+            image_revision: number;
+            /**
+             * Coverage Complete
+             * @default true
+             */
+            coverage_complete: boolean;
             /**
              * Grading Status
              * @enum {string}
@@ -1954,7 +2107,9 @@ export interface operations {
     };
     submission_replace_image_api_v1_submissions__submission_id__replace_image_patch: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_image_revision?: number | null;
+            };
             header?: never;
             path: {
                 submission_id: string;
@@ -1977,6 +2132,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubmissionDetail"];
+                };
+            };
+            /** @description Recurso inexistente. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflito com o estado atual. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Upload acima do limite. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tipo de conteúdo não aceito. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Dados inválidos. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna sem detalhes sensíveis. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Banco ou storage indisponível. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submission_quality_override_api_v1_submissions__submission_id__quality_override_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submission_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityOverrideRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionSummary"];
                 };
             };
             /** @description Recurso inexistente. */
@@ -2486,6 +2730,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewQueue"];
+                };
+            };
+            /** @description Recurso inexistente. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflito com o estado atual. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Upload acima do limite. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Tipo de conteúdo não aceito. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Dados inválidos. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Falha interna sem detalhes sensíveis. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Banco ou storage indisponível. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    question_link_api_v1_submissions__submission_id__question_links__question_number__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submission_id: string;
+                question_number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionDetail"];
                 };
             };
             /** @description Recurso inexistente. */

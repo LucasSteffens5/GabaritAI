@@ -212,6 +212,7 @@ def test_submission_result_detail_combines_manual_decisions_and_answer_key(
     assert payload["questions"] == [
         {
             "question_number": 1,
+            "printed_number": 1,
             "read_option": "B",
             "manual_override": "A",
             "effective_option": "A",
@@ -226,6 +227,7 @@ def test_submission_result_detail_combines_manual_decisions_and_answer_key(
         },
         {
             "question_number": 2,
+            "printed_number": 2,
             "read_option": "A",
             "manual_override": "ANNULLED",
             "effective_option": "ANNULLED",
@@ -272,6 +274,7 @@ def test_rejected_submission_detail_exposes_key_without_response_data(
     assert payload["questions"] == [
         {
             "question_number": 1,
+            "printed_number": 1,
             "read_option": None,
             "manual_override": None,
             "effective_option": None,
@@ -286,6 +289,7 @@ def test_rejected_submission_detail_exposes_key_without_response_data(
         },
         {
             "question_number": 2,
+            "printed_number": 2,
             "read_option": None,
             "manual_override": None,
             "effective_option": None,
@@ -355,6 +359,7 @@ def test_review_detail_marks_uncertain_answers_and_keeps_exam_data_isolated(
     assert detail.status_code == 200
     assert detail.json()["questions"][0] == {
         "question_number": 1,
+        "printed_number": 1,
         "read_option": "A",
         "manual_override": None,
         "effective_option": None,

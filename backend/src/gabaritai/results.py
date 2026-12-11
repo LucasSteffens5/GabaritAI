@@ -32,7 +32,13 @@ def _result_status_expression() -> ColumnElement[str | None]:
     return cast(
         ColumnElement[str | None],
         case(
-            (Submission.quality_gate_status == "REJECTED", "REJECTED"),
+            (
+                and_(
+                    Submission.quality_gate_status == "REJECTED",
+                    Submission.quality_override_at.is_(None),
+                ),
+                "REJECTED",
+            ),
             (Submission.grading_status == "GRADED", "GRADED"),
             (Submission.grading_status == "NEEDS_REVIEW", "NEEDS_REVIEW"),
             else_=None,
@@ -44,7 +50,10 @@ def _listed_submissions_query(exam_id: str) -> Select[Submission]:
     return select(Submission).where(
         Submission.exam_id == exam_id,
         or_(
-            Submission.quality_gate_status == "REJECTED",
+            and_(
+                Submission.quality_gate_status == "REJECTED",
+                Submission.quality_override_at.is_(None),
+            ),
             Submission.grading_status.in_(("GRADED", "NEEDS_REVIEW")),
         ),
     )
@@ -69,7 +78,18 @@ def results_summary(session: Session, exam_id: str) -> ExamResultsSummary:
                 select(
                     func.count(Submission.id),
                     func.sum(case((Submission.grading_status == "GRADED", 1), else_=0)),
-                    func.sum(case((Submission.quality_gate_status == "REJECTED", 1), else_=0)),
+                    func.sum(
+                        case(
+                            (
+                                and_(
+                                    Submission.quality_gate_status == "REJECTED",
+                                    Submission.quality_override_at.is_(None),
+                                ),
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
                     func.sum(case((Submission.grading_status == "NEEDS_REVIEW", 1), else_=0)),
                     func.sum(
                         case(
@@ -154,7 +174,9 @@ def _result_item(
 ) -> ExamResultItem:
     status: ResultStatus = cast(
         ResultStatus,
-        "REJECTED" if submission.quality_gate_status == "REJECTED" else submission.grading_status,
+        "REJECTED"
+        if submission.quality_gate_status == "REJECTED" and submission.quality_override_at is None
+        else submission.grading_status,
     )
     is_graded = status == "GRADED"
     percentage = None
@@ -192,7 +214,7 @@ def submission_result_detail(session: Session, submission_id: str) -> Submission
         if submission.exam.status != "PUBLISHED":
             raise ApiError(409, "STATE_CONFLICT", "A prova ainda não foi publicada.")
         status: ResultStatus
-        if submission.quality_gate_status == "REJECTED":
+        if submission.quality_gate_status == "REJECTED" and submission.quality_override_at is None:
             status = "REJECTED"
         elif submission.grading_status in ("GRADED", "NEEDS_REVIEW"):
             status = cast(ResultStatus, submission.grading_status)
@@ -206,6 +228,7 @@ def submission_result_detail(session: Session, submission_id: str) -> Submission
                 questions.append(
                     ResultQuestion(
                         question_number=question.question_number,
+                        printed_number=question.printed_number,
                         read_option=None,
                         manual_override=None,
                         effective_option=None,
@@ -226,6 +249,7 @@ def submission_result_detail(session: Session, submission_id: str) -> Submission
             questions.append(
                 ResultQuestion(
                     question_number=question.question_number,
+                    printed_number=question.printed_number,
                     read_option=answer.read_option,
                     manual_override=answer.manual_override,
                     effective_option=effective_option,
@@ -248,6 +272,11 @@ def submission_result_detail(session: Session, submission_id: str) -> Submission
             image_url=f"/api/v1/submissions/{submission.id}/image",
             quality_gate_status=submission.quality_gate_status,
             quality_failure_reasons=submission.quality_failure_reasons,
+            quality_override_reason=submission.quality_override_reason,
+            quality_override_by=submission.quality_override_by,
+            quality_override_at=submission.quality_override_at,
+            image_revision=submission.image_revision,
+            coverage_complete=submission.coverage_complete,
             grading_status=submission.grading_status,
             final_grade=item.final_grade,
             created_at=submission.created_at,

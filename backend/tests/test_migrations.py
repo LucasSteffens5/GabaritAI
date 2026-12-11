@@ -33,13 +33,30 @@ def test_migration_upgrade_downgrade_and_upgrade_again(tmp_path: Path, monkeypat
                 "ocr_model_version",
                 "suggestion_source",
                 "ocr_was_run",
+                "question_located",
+                "detected_printed_number",
+                "question_region",
+                "question_region_id",
+            }
+            assert {column["name"] for column in schema.get_columns("exam_questions")} >= {
+                "question_number",
+                "printed_number",
+            }
+            assert {column["name"] for column in schema.get_columns("submissions")} >= {
+                "quality_override_reason",
+                "quality_override_by",
+                "quality_override_at",
+                "image_revision",
+                "coverage_complete",
+                "detected_question_regions",
             }
             assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
             with pytest.raises(IntegrityError):
                 connection.exec_driver_sql(
                     "INSERT INTO exam_questions "
-                    "(id, exam_id, question_number, options_count, answer_key, is_custom_options) "
-                    "VALUES ('question-id', 'missing-exam', 1, 4, NULL, 0)"
+                    "(id, exam_id, question_number, printed_number, options_count, "
+                    "answer_key, is_custom_options) "
+                    "VALUES ('question-id', 'missing-exam', 1, 1, 4, NULL, 0)"
                 )
             assert {
                 foreign_key["referred_table"]
@@ -49,12 +66,18 @@ def test_migration_upgrade_downgrade_and_upgrade_again(tmp_path: Path, monkeypat
                 constraint["name"]
                 for constraint in schema.get_unique_constraints("submission_answers")
             } == {"uq_submission_question_number"}
-            assert {index["name"] for index in schema.get_indexes("submissions")} == {
-                "ix_submissions_exam_created_id"
+            assert {
+                constraint["name"] for constraint in schema.get_unique_constraints("exam_questions")
+            } == {"uq_exam_question_number"}
+            assert {index["name"] for index in schema.get_indexes("exam_questions")} == {
+                "uq_exam_printed_number"
+            }
+            assert "ix_submissions_exam_created_id" in {
+                index["name"] for index in schema.get_indexes("submissions")
             }
             assert (
                 connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
-                == "f4c2a15d9e61"
+                == "6a31d8b72e10"
             )
             connection.exec_driver_sql(
                 "INSERT INTO exams "
@@ -63,11 +86,32 @@ def test_migration_upgrade_downgrade_and_upgrade_again(tmp_path: Path, monkeypat
                 "VALUES ('exam-id', 'Synthetic', 2, 4, 'DRAFT', '2026-11-10 12:00:00', "
                 "'2026-11-10 12:00:00')"
             )
+            connection.exec_driver_sql(
+                "INSERT INTO exam_questions "
+                "(id, exam_id, question_number, printed_number, options_count, "
+                "answer_key, is_custom_options) "
+                "VALUES ('question-valid', 'exam-id', 1, 27, 4, NULL, 0)"
+            )
             with pytest.raises(IntegrityError):
                 connection.exec_driver_sql(
                     "INSERT INTO exam_questions "
-                    "(id, exam_id, question_number, options_count, answer_key, is_custom_options) "
-                    "VALUES ('question-bool', 'exam-id', 1, 4, NULL, 2)"
+                    "(id, exam_id, question_number, printed_number, options_count, "
+                    "answer_key, is_custom_options) "
+                    "VALUES ('question-duplicate-print', 'exam-id', 2, 27, 4, NULL, 0)"
+                )
+            with pytest.raises(IntegrityError):
+                connection.exec_driver_sql(
+                    "INSERT INTO exam_questions "
+                    "(id, exam_id, question_number, printed_number, options_count, "
+                    "answer_key, is_custom_options) "
+                    "VALUES ('question-zero-print', 'exam-id', 2, 0, 4, NULL, 0)"
+                )
+            with pytest.raises(IntegrityError):
+                connection.exec_driver_sql(
+                    "INSERT INTO exam_questions "
+                    "(id, exam_id, question_number, printed_number, options_count, "
+                    "answer_key, is_custom_options) "
+                    "VALUES ('question-bool', 'exam-id', 4, 4, 4, NULL, 2)"
                 )
             connection.exec_driver_sql(
                 "INSERT INTO submissions "
@@ -161,7 +205,8 @@ def test_exam_matrix_migration_fills_only_missing_draft_questions(
         command.upgrade(config, "head")
         with make_engine(database_url).connect() as connection:
             questions = connection.exec_driver_sql(
-                "SELECT id, exam_id, question_number, options_count, answer_key, is_custom_options "
+                "SELECT id, exam_id, question_number, printed_number, options_count, "
+                "answer_key, is_custom_options "
                 "FROM exam_questions ORDER BY exam_id, question_number"
             ).all()
 
@@ -173,6 +218,7 @@ def test_exam_matrix_migration_fills_only_missing_draft_questions(
             ("partial", 2),
             ("partial", 3),
         ]
+        assert all(row.printed_number == row.question_number for row in questions)
         preserved = next(row for row in questions if row.id == "kept-id")
         assert (preserved.question_number, preserved.options_count, preserved.answer_key) == (
             2,

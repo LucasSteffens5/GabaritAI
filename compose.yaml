@@ -41,6 +41,7 @@ services:
       YOLO_STAGE2_WEIGHTS: /models/stage2/weights/best.pt
       OCR_MODEL_DIR: /opt/models/latin-pp-ocrv5-mobile-rec
       YOLO_DEVICE: ${YOLO_DEVICE:-auto}
+      AUTO_ANSWER_SUGGESTIONS_ENABLED: ${AUTO_ANSWER_SUGGESTIONS_ENABLED:-false}
     volumes:
       - type: bind
         source: ${YOLO_WEIGHTS_DIR:-D:/datasets/dataset_v0/auditoria/v1/experiments/yolo26m-dataset-v1-20261207/yolo26m-dataset-v1-20261207}
@@ -126,6 +127,7 @@ services:
     volumes:
       - ./front:/workspace
       - front-node-modules:/workspace/node_modules
+      - ./artifacts/local-regression:/regression:ro
       - ./artifacts/playwright:/workspace/artifacts
     depends_on:
       backend:

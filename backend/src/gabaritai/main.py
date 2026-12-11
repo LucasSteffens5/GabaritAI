@@ -36,6 +36,8 @@ from gabaritai.schemas import (
     ExamResultsPage,
     ExamResultsSummary,
     GradingJobRead,
+    QualityOverrideRequest,
+    QuestionLinkRequest,
     QuestionsReplace,
     ResolveAnswer,
     ResultStatus,
@@ -342,6 +344,11 @@ def submission_summary(item: Submission) -> SubmissionSummary:
         image_url=f"/api/v1/submissions/{item.id}/image",
         quality_gate_status=item.quality_gate_status,
         quality_failure_reasons=item.quality_failure_reasons,
+        quality_override_reason=item.quality_override_reason,
+        quality_override_by=item.quality_override_by,
+        quality_override_at=item.quality_override_at,
+        image_revision=item.image_revision,
+        coverage_complete=item.coverage_complete,
         grading_status=item.grading_status,
         final_grade=item.final_grade,
         created_at=item.created_at,
@@ -444,6 +451,7 @@ async def submission_batch(
 async def submission_replace_image(
     submission_id: UUID,
     request: Request,
+    expected_image_revision: int | None = Query(default=None, ge=1),
     session: Session = Depends(get_session),
     uploads: SubmissionUploadService = Depends(get_submission_upload_service),
 ) -> SubmissionDetail:
@@ -463,10 +471,32 @@ async def submission_replace_image(
             session,
             str(submission_id),
             SubmissionImage(image.file, image.content_type, image.filename),
+            expected_image_revision,
         )
     finally:
         await form.close()
     return SubmissionDetail(**submission_summary(item).model_dump(), answers=[])
+
+
+@app.post(
+    "/api/v1/submissions/{submission_id}/quality-override",
+    response_model=SubmissionSummary,
+    responses=ERROR_RESPONSES,
+)
+def submission_quality_override(
+    submission_id: UUID,
+    payload: QualityOverrideRequest,
+    session: Session = Depends(get_session),
+    uploads: SubmissionUploadService = Depends(get_submission_upload_service),
+) -> SubmissionSummary:
+    item = uploads.approve_quality_override(
+        session,
+        str(submission_id),
+        expected_image_revision=payload.expected_image_revision,
+        responsible_name=payload.responsible_name,
+        justification=payload.justification,
+    )
+    return submission_summary(item)
 
 
 @app.delete("/api/v1/submissions/{submission_id}", status_code=204)
@@ -509,6 +539,11 @@ def submission_by_id(
         image_url=f"/api/v1/submissions/{item.id}/image",
         quality_gate_status=item.quality_gate_status,
         quality_failure_reasons=item.quality_failure_reasons,
+        quality_override_reason=item.quality_override_reason,
+        quality_override_by=item.quality_override_by,
+        quality_override_at=item.quality_override_at,
+        image_revision=item.image_revision,
+        coverage_complete=item.coverage_complete,
         grading_status=item.grading_status,
         final_grade=item.final_grade,
         created_at=item.created_at,
@@ -549,6 +584,28 @@ def review_queue(
     grading: GradingEngineService = Depends(get_grading_service),
 ) -> ReviewQueue:
     return grading.review_queue(session, str(exam_id))
+
+
+@app.patch(
+    "/api/v1/submissions/{submission_id}/question-links/{question_number}",
+    response_model=SubmissionDetail,
+    responses=ERROR_RESPONSES,
+)
+def question_link(
+    submission_id: UUID,
+    payload: QuestionLinkRequest,
+    question_number: int = Path(ge=1),
+    session: Session = Depends(get_session),
+    grading: GradingEngineService = Depends(get_grading_service),
+) -> SubmissionDetail:
+    item = grading.link_question_to_region(
+        session,
+        str(submission_id),
+        question_number,
+        region_id=payload.region_id,
+        expected_image_revision=payload.expected_image_revision,
+    )
+    return SubmissionDetail(**submission_summary(item).model_dump(), answers=item.answers)
 
 
 @app.patch(

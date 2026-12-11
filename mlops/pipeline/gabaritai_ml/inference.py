@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from pathlib import Path
 from statistics import median
@@ -32,12 +32,22 @@ OCR_LABEL_WIDTH_RATIO = 0.16
 OCR_LABEL_MIN_WIDTH = 32
 MAX_IMAGE_ROW_SEQUENCE_CANDIDATES = 8
 IMAGE_FALLBACK_OCR_CONFIDENCE_THRESHOLD = 0.55
+QUESTION_NUMBER_OCR_THRESHOLD = 0.55
+SUGGESTIONS_DISABLED_REASON = (
+    "A sugestão automática está desativada enquanto os pesos não atingirem "
+    "o critério de cobertura. Confira a marcação na foto."
+)
 
 
 @dataclass(frozen=True)
 class QuestionToRead:
     question_number: int
     options_count: int
+    printed_number: int | None = None
+
+    @property
+    def expected_printed_number(self) -> int:
+        return self.printed_number or self.question_number
 
 
 @dataclass(frozen=True)
@@ -49,6 +59,37 @@ class AnswerSuggestion:
     uncertainty_reason: str | None
     suggestion_source: Literal["yolo_boxes", "image_analysis"] | None = None
     ocr_was_run: bool = False
+    question_located: bool = True
+    detected_printed_number: int | None = None
+    question_region: tuple[float, float, float, float] | None = None
+    question_region_id: str | None = None
+    detected_question_regions: tuple[QuestionRegion, ...] = ()
+
+
+@dataclass(frozen=True)
+class QuestionRegion:
+    id: str
+    detected_printed_number: int | None
+    region: tuple[float, float, float, float]
+
+
+def apply_suggestion_release_gate(
+    suggestions: tuple[AnswerSuggestion, ...], *, enabled: bool
+) -> tuple[AnswerSuggestion, ...]:
+    if enabled:
+        return suggestions
+    return tuple(
+        replace(
+            suggestion,
+            read_option=None,
+            confidence=None,
+            is_uncertain=True,
+            uncertainty_reason=SUGGESTIONS_DISABLED_REASON,
+        )
+        if suggestion.read_option is not None
+        else suggestion
+        for suggestion in suggestions
+    )
 
 
 @dataclass(frozen=True)
@@ -101,33 +142,39 @@ class YoloAnswerReader:
     ) -> tuple[AnswerSuggestion, ...]:
         image = self._decode_image(image_content)
         question_boxes = self._predict(self.question_model, image, QUESTION_IMAGE_SIZE)
-        expected_numbers = tuple(question.question_number for question in questions)
-        ordered_questions = self._ordered_questions(question_boxes, expected_numbers, image.width)
-        if ordered_questions is None:
-            return tuple(
-                self._uncertain(
-                    question.question_number,
-                    "Não conseguimos localizar todas as questões. Confira se a folha inteira aparece na foto.",
-                )
-                for question in questions
-            )
-
+        regions, candidate_regions, number_ocr_was_run = self._associate_question_regions(
+            question_boxes, image, questions
+        )
         suggestions: list[AnswerSuggestion] = []
-        for question, question_box in zip(questions, ordered_questions, strict=True):
-            crop_bounds = self._crop_bounds(question_box, image.width, image.height)
-            if crop_bounds is None:
+        for question in questions:
+            region = regions.get(question.question_number)
+            if region is None:
                 suggestions.append(
                     self._uncertain(
                         question.question_number,
-                        "A questão está cortada. Envie uma foto que mostre a questão completa.",
+                        f"Não localizamos a questão impressa {question.expected_printed_number} na foto. "
+                        "Confira o enquadramento ou envie uma folha completa.",
+                        question_located=False,
+                        ocr_was_run=number_ocr_was_run,
                     )
                 )
                 continue
+            question_box, detected_number, crop_bounds, region_id = region
             crop = image.crop(crop_bounds)
             detections = self._predict(self.answer_model, crop, OPTION_IMAGE_SIZE)
             options = sorted(detections.get("option", ()), key=lambda box: box.center_y)
             if not self._has_separated_vertical_options(options, question.options_count):
-                suggestions.append(self._suggest_from_image(question, crop))
+                suggestion = self._suggest_from_image(question, crop)
+                suggestions.append(
+                    self._attach_question_region(
+                        suggestion,
+                        question_box,
+                        detected_number,
+                        region_id,
+                        image.size,
+                        ocr_was_run=True,
+                    )
+                )
                 continue
             yolo_suggestion = self._suggest_option(
                 question,
@@ -136,13 +183,124 @@ class YoloAnswerReader:
                 crop,
                 self.letter_recognizer.recognize,
             )
-            suggestions.append(
+            suggestion = (
                 yolo_suggestion
                 if yolo_suggestion.read_option is not None
                 else self._suggest_from_image(question, crop, tuple(options))
             )
+            suggestions.append(
+                self._attach_question_region(
+                    suggestion,
+                    question_box,
+                    detected_number,
+                    region_id,
+                    image.size,
+                    ocr_was_run=True,
+                )
+            )
+
+        if suggestions:
+            suggestions[0] = replace(
+                suggestions[0], detected_question_regions=candidate_regions
+            )
 
         return tuple(suggestions)
+
+    def _associate_question_regions(
+        self,
+        detections: dict[str, tuple[Box, ...]],
+        image: Image.Image,
+        questions: tuple[QuestionToRead, ...],
+    ) -> tuple[
+        dict[int, tuple[Box, int, tuple[int, int, int, int], str]],
+        tuple[QuestionRegion, ...],
+        bool,
+    ]:
+        expected_by_printed = {question.expected_printed_number: question for question in questions}
+        matches: dict[int, list[tuple[Box, int, tuple[int, int, int, int], str]]] = {}
+        sorted_boxes = sorted(
+            detections.get("question", ()), key=lambda box: (box.y1, box.x1, box.y2, box.x2)
+        )
+        candidate_regions: list[QuestionRegion] = []
+        number_ocr_was_run = False
+        for index, question_box in enumerate(sorted_boxes, start=1):
+            bounds = self._crop_bounds(question_box, image.width, image.height)
+            if bounds is None:
+                continue
+            region_id = f"region-{index:04d}"
+            normalized_box = (
+                max(0.0, question_box.x1 / image.width),
+                max(0.0, question_box.y1 / image.height),
+                min(1.0, question_box.x2 / image.width),
+                min(1.0, question_box.y2 / image.height),
+            )
+            crop = image.crop(bounds)
+            number_crop = self._question_number_crop(crop)
+            recognition = self.letter_recognizer.recognize(number_crop) if number_crop else None
+            number_ocr_was_run = number_ocr_was_run or number_crop is not None
+            number_match = (
+                re.search(r"\d{1,4}", recognition.text)
+                if recognition is not None
+                and recognition.confidence >= QUESTION_NUMBER_OCR_THRESHOLD
+                else None
+            )
+            printed_number = int(number_match.group()) if number_match is not None else None
+            candidate_regions.append(
+                QuestionRegion(region_id, printed_number, normalized_box)
+            )
+            if printed_number is None:
+                continue
+            question = expected_by_printed.get(printed_number)
+            if question is None:
+                continue
+            matches.setdefault(question.question_number, []).append(
+                (question_box, printed_number, bounds, region_id)
+            )
+        return (
+            {
+                question_number: candidates[0]
+                for question_number, candidates in matches.items()
+                if len(candidates) == 1
+            },
+            tuple(candidate_regions),
+            number_ocr_was_run,
+        )
+
+    @staticmethod
+    def _question_number_crop(question_crop: Image.Image) -> Image.Image | None:
+        width, height = question_crop.size
+        right = min(width, max(48, int(width * 0.36)))
+        bottom = min(height, max(42, int(height * 0.18)))
+        if right <= 0 or bottom <= 0:
+            return None
+        number_crop = question_crop.crop((0, 0, right, bottom))
+        return number_crop.resize((number_crop.width * 2, number_crop.height * 2))
+
+    @staticmethod
+    def _attach_question_region(
+        suggestion: AnswerSuggestion,
+        question_box: Box,
+        detected_number: int,
+        region_id: str,
+        image_size: tuple[int, int],
+        *,
+        ocr_was_run: bool,
+    ) -> AnswerSuggestion:
+        width, height = image_size
+        normalized_box = (
+            max(0.0, question_box.x1 / width),
+            max(0.0, question_box.y1 / height),
+            min(1.0, question_box.x2 / width),
+            min(1.0, question_box.y2 / height),
+        )
+        return replace(
+            suggestion,
+            question_located=True,
+            detected_printed_number=detected_number,
+            question_region=normalized_box,
+            question_region_id=region_id,
+            ocr_was_run=suggestion.ocr_was_run or ocr_was_run,
+        )
 
     def _suggest_from_image(
         self,
@@ -373,21 +531,6 @@ class YoloAnswerReader:
         return {name: tuple(boxes) for name, boxes in detections.items()}
 
     @staticmethod
-    def _ordered_questions(
-        detections: dict[str, tuple[Box, ...]], expected_numbers: tuple[int, ...], page_width: int
-    ) -> tuple[Box, ...] | None:
-        boxes = detections.get("question", ())
-        if len(boxes) != len(expected_numbers) or not boxes:
-            return None
-        ordered = tuple(sorted(boxes, key=lambda box: box.center_y))
-        if any(abs(box.center_x - page_width / 2) > page_width * 0.35 for box in ordered):
-            return None
-        for previous, current in zip(ordered, ordered[1:], strict=False):
-            if current.y1 < previous.y2:
-                return None
-        return ordered
-
-    @staticmethod
     def _crop_bounds(
         box: Box, image_width: int, image_height: int
     ) -> tuple[int, int, int, int] | None:
@@ -441,47 +584,49 @@ class YoloAnswerReader:
                 source="yolo_boxes",
             )
 
-        option = matched[0]
-        label_crop_bounds = cls._label_crop_bounds(option, question_crop.size)
-        if label_crop_bounds is None:
+        marked_index = options.index(matched[0])
+        labels: list[str | None] = []
+        confidences: list[float] = []
+        ocr_was_run = False
+        for option in options:
+            label_crop_bounds = cls._label_crop_bounds(option, question_crop.size)
+            if label_crop_bounds is None:
+                labels.append(None)
+                continue
+            recognition: Recognition | None = recognize(question_crop.crop(label_crop_bounds))
+            ocr_was_run = True
+            if recognition is None or recognition.confidence < OCR_CONFIDENCE_THRESHOLD:
+                labels.append(None)
+                continue
+            label = cls._extract_letter(recognition.text)
+            labels.append(label)
+            if label is not None:
+                confidences.append(recognition.confidence)
+
+        sequence = validate_option_labels(tuple(labels), question.options_count)
+        if not sequence.is_valid:
             return cls._uncertain(
                 question.question_number,
-                "O recorte da letra ficou vazio. Confira o enquadramento da questão.",
+                "Os rótulos não formam uma sequência legível. Confira as alternativas na foto.",
                 source="yolo_boxes",
+                ocr_was_run=ocr_was_run,
             )
-        recognition: Recognition | None = recognize(question_crop.crop(label_crop_bounds))
-        if recognition is None:
+        if sequence.missing_index is not None and sequence.missing_index != marked_index:
             return cls._uncertain(
                 question.question_number,
-                "O OCR não conseguiu ler o rótulo da alternativa. Revise a letra na foto.",
+                "Um rótulo está ilegível e não corresponde à linha marcada. Confira a alternativa na foto.",
                 source="yolo_boxes",
-                ocr_was_run=True,
-            )
-        letter = cls._extract_letter(recognition.text)
-        if letter is None or letter not in tuple(
-            chr(ord("A") + index) for index in range(question.options_count)
-        ):
-            return cls._uncertain(
-                question.question_number,
-                "O OCR não reconheceu um rótulo válido. Revise a letra na foto.",
-                source="yolo_boxes",
-                ocr_was_run=True,
-            )
-        if recognition.confidence < OCR_CONFIDENCE_THRESHOLD:
-            return cls._uncertain(
-                question.question_number,
-                "A leitura da letra ficou pouco nítida. Revise a alternativa na foto.",
-                source="yolo_boxes",
-                ocr_was_run=True,
+                ocr_was_run=ocr_was_run,
             )
 
-        confidence = min(option.confidence, response.confidence, recognition.confidence)
+        letter = chr(ord("A") + marked_index)
+        confidence = min(option.confidence, response.confidence, min(confidences))
         return AnswerSuggestion(
             question.question_number,
             letter,
             confidence,
             True,
-            "Sugestão pelo YOLO e OCR. Confirme a letra na foto antes de fechar a nota.",
+            "Sugestão pela posição YOLO e sequência OCR. Confirme a letra na foto antes de fechar a nota.",
             "yolo_boxes",
             True,
         )
@@ -498,7 +643,8 @@ class YoloAnswerReader:
 
         # OCR needs the printed choice label, not the full line of alternative text.
         label_width = min(
-            box_width, max(OCR_LABEL_MIN_WIDTH, int(box_width * OCR_LABEL_WIDTH_RATIO))
+            box_width,
+            max(OCR_LABEL_MIN_WIDTH, min(80, int(box_width * OCR_LABEL_WIDTH_RATIO))),
         )
         padding_y = max(2, int(box_height * 0.1))
         left = max(0, int(option.x1) - 2)
@@ -531,8 +677,18 @@ class YoloAnswerReader:
         *,
         source: Literal["yolo_boxes", "image_analysis"] | None = None,
         ocr_was_run: bool = False,
+        question_located: bool = True,
     ) -> AnswerSuggestion:
-        return AnswerSuggestion(question_number, None, None, True, reason, source, ocr_was_run)
+        return AnswerSuggestion(
+            question_number,
+            None,
+            None,
+            True,
+            reason,
+            source,
+            ocr_was_run,
+            question_located=question_located,
+        )
 
     @staticmethod
     def _validate_class_names(names: Any, expected: dict[str, int]) -> None:

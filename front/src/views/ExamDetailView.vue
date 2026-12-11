@@ -22,8 +22,9 @@ const liveMessage = ref('')
 const examQueryKey = computed(() => ['exam', examId.value] as const)
 
 function snapshot(questions: readonly QuestionRead[]): string {
-  return JSON.stringify(questions.map(({ question_number, options_count, answer_key }) => ({
+  return JSON.stringify(questions.map(({ question_number, printed_number, options_count, answer_key }) => ({
     question_number,
+    printed_number,
     options_count,
     answer_key,
   })))
@@ -50,7 +51,7 @@ watch(exam, (loadedExam) => {
 const saveMutation = useMutation({
   mutationFn: ({ targetExamId, questions }: {
     targetExamId: string
-    questions: { question_number: number; options_count: number; answer_key: string | null }[]
+    questions: { question_number: number; printed_number: number; options_count: number; answer_key: string | null }[]
   }) => saveAnswerKey(targetExamId, questions),
   onSuccess: (savedExam) => {
     queryClient.setQueryData(['exam', savedExam.id], savedExam)
@@ -115,6 +116,7 @@ function save() {
       targetExamId: examId.value,
       questions: draftQuestions.value.map((question) => ({
         question_number: question.question_number,
+        printed_number: question.printed_number,
         options_count: question.options_count,
         answer_key: question.answer_key,
       })),
@@ -220,6 +222,16 @@ function retryLoad() {
         >
           <legend>Questão {{ question.question_number }}</legend>
           <div class="question-settings">
+            <label :for="`printed-${question.question_number}`">Número impresso</label>
+            <input
+              :id="`printed-${question.question_number}`"
+              v-model.number="question.printed_number"
+              type="number"
+              min="1"
+              step="1"
+              required
+              :aria-label="`Número impresso da questão interna ${question.question_number}`"
+            >
             <label :for="`options-${question.question_number}`">Alternativas</label>
             <select
               :id="`options-${question.question_number}`"

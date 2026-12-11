@@ -85,9 +85,14 @@ def test_exam_creation_persists_complete_default_matrix(client: TestClient) -> N
     assert response.status_code == 201
     assert response.headers["location"].endswith(f"/exams/{response.json()['id']}")
     assert [
-        (question["question_number"], question["options_count"], question["answer_key"])
+        (
+            question["question_number"],
+            question["printed_number"],
+            question["options_count"],
+            question["answer_key"],
+        )
         for question in response.json()["questions"]
-    ] == [(1, 5, None), (2, 5, None), (3, 5, None)]
+    ] == [(1, 1, 5, None), (2, 2, 5, None), (3, 3, 5, None)]
 
     page = client.get("/api/v1/exams").json()
     assert page["items"][0]["questions"] == response.json()["questions"]
@@ -114,6 +119,321 @@ def test_exam_pages_preserve_ordering_and_include_each_matrix(client: TestClient
         ((item["created_at"], item["id"]) for item in full_page["items"]), reverse=True
     )
     assert all(len(item["questions"]) == item["total_questions"] for item in full_page["items"])
+
+
+def test_printed_question_numbers_are_editable_unique_and_keep_internal_ids(
+    client: TestClient,
+) -> None:
+    exam_id = create_exam(client)
+    original = client.get(f"/api/v1/exams/{exam_id}").json()
+    original_ids = [question["id"] for question in original["questions"]]
+    payload = {
+        "questions": [
+            {"question_number": 1, "printed_number": 27, "options_count": 4, "answer_key": "A"},
+            {"question_number": 2, "printed_number": 30, "options_count": 4, "answer_key": "B"},
+        ]
+    }
+
+    saved = client.put(f"/api/v1/exams/{exam_id}/answer-key", json=payload)
+
+    assert saved.status_code == 200
+    assert [question["id"] for question in saved.json()["questions"]] == original_ids
+    assert [question["printed_number"] for question in saved.json()["questions"]] == [27, 30]
+    duplicate = client.put(
+        f"/api/v1/exams/{exam_id}/answer-key",
+        json={
+            "questions": [
+                {"question_number": 1, "printed_number": 30, "options_count": 4, "answer_key": "A"},
+                {"question_number": 2, "printed_number": 30, "options_count": 4, "answer_key": "B"},
+            ]
+        },
+    )
+    assert duplicate.status_code == 422
+    assert [
+        question["printed_number"]
+        for question in client.get(f"/api/v1/exams/{exam_id}").json()["questions"]
+    ] == [27, 30]
+
+
+def test_manual_quality_override_is_audited_idempotent_and_uses_regular_review_flow(
+    client: TestClient,
+    cropped_png_bytes: bytes,
+    process_grading_jobs,
+) -> None:
+    exam_id = publish_exam(client)
+    uploaded = client.post(
+        f"/api/v1/exams/{exam_id}/submissions/batch",
+        files=[
+            ("images", ("cropped.png", cropped_png_bytes, "image/png")),
+            ("student_identifiers", (None, "A")),
+        ],
+    ).json()["items"][0]["submission"]
+    assert uploaded["quality_gate_status"] == "REJECTED"
+    request = {
+        "justification": "A foto mostra as questões com nitidez.",
+        "responsible_name": "Professora Ana",
+        "expected_image_revision": 1,
+    }
+
+    approved = client.post(f"/api/v1/submissions/{uploaded['id']}/quality-override", json=request)
+    assert approved.status_code == 200
+    assert approved.json()["quality_gate_status"] == "REJECTED"
+    assert approved.json()["quality_failure_reasons"] == ["CROPPED"]
+    assert approved.json()["quality_override_by"] == "Professora Ana"
+    assert approved.json()["quality_override_reason"] == request["justification"]
+    first_approval_time = approved.json()["quality_override_at"]
+
+    repeated = client.post(
+        f"/api/v1/submissions/{uploaded['id']}/quality-override",
+        json={
+            **request,
+            "responsible_name": "Outro professor",
+            "justification": "Outra justificativa válida.",
+        },
+    )
+    assert repeated.status_code == 200
+    assert repeated.json()["quality_override_at"] == first_approval_time
+    assert repeated.json()["quality_override_by"] == "Professora Ana"
+    assert repeated.json()["quality_override_reason"] == request["justification"]
+
+    job = client.post(f"/api/v1/exams/{exam_id}/grade-batch")
+    assert job.status_code == 202
+    process_grading_jobs()
+    queue = client.get(f"/api/v1/exams/{exam_id}/review-queue").json()
+    assert queue["pending_submission_count"] == 1
+    detail = client.get(f"/api/v1/submissions/{uploaded['id']}/detail").json()
+    assert detail["status"] == "NEEDS_REVIEW"
+    assert detail["final_grade"] is None
+    assert detail["quality_failure_reasons"] == ["CROPPED"]
+    summary = client.get(f"/api/v1/exams/{exam_id}/results-summary").json()
+    assert summary["rejected_count"] == 0
+    assert summary["needs_review_count"] == 1
+    results = client.get(f"/api/v1/exams/{exam_id}/results").json()
+    assert results["items"][0]["status"] == "NEEDS_REVIEW"
+
+
+def test_quality_override_rejects_an_image_revision_changed_after_review(
+    client: TestClient, cropped_png_bytes: bytes, png_bytes: bytes
+) -> None:
+    exam_id = publish_exam(client)
+    uploaded = client.post(
+        f"/api/v1/exams/{exam_id}/submissions/batch",
+        files=[
+            ("images", ("cropped.png", cropped_png_bytes, "image/png")),
+            ("student_identifiers", (None, "A")),
+        ],
+    ).json()["items"][0]["submission"]
+    replaced = client.patch(
+        f"/api/v1/submissions/{uploaded['id']}/replace-image?expected_image_revision=1",
+        files={"image": ("full.png", png_bytes, "image/png")},
+    )
+    assert replaced.status_code == 200
+    assert replaced.json()["image_revision"] == 2
+
+    stale_approval = client.post(
+        f"/api/v1/submissions/{uploaded['id']}/quality-override",
+        json={
+            "justification": "A foto original estava legível.",
+            "responsible_name": "Professora Ana",
+            "expected_image_revision": 1,
+        },
+    )
+    assert stale_approval.status_code == 409
+    assert (
+        client.get(f"/api/v1/submissions/{uploaded['id']}").json()["quality_gate_status"]
+        == "APPROVED"
+    )
+
+
+def test_partial_photo_blocks_decisions_and_replacement_discards_previous_reads(
+    client: TestClient, png_bytes: bytes, process_grading_jobs
+) -> None:
+    from gabaritai.grading import GradingEngineService
+    from gabaritai.schemas import GradingResult
+
+    class PartialPageReader:
+        def grade(self, image_key, questions):
+            del image_key
+            return [
+                GradingResult(
+                    question_number=question.question_number,
+                    read_option="B" if question.question_number == 1 else None,
+                    confidence=0.8 if question.question_number == 1 else None,
+                    is_uncertain=True,
+                    uncertainty_reason=(
+                        "Confirme a sugestão na foto."
+                        if question.question_number == 1
+                        else "Não localizamos a questão impressa 28 na foto."
+                    ),
+                    model_version="test-checkpoints",
+                    question_located=question.question_number == 1,
+                    detected_printed_number=27 if question.question_number == 1 else None,
+                    question_region=[0.0, 0.0, 0.5, 0.5] if question.question_number == 1 else None,
+                )
+                for question in questions
+            ]
+
+    exam_id = create_exam(client)
+    saved = client.put(
+        f"/api/v1/exams/{exam_id}/answer-key",
+        json={
+            "questions": [
+                {"question_number": 1, "printed_number": 27, "options_count": 4, "answer_key": "A"},
+                {"question_number": 2, "printed_number": 28, "options_count": 4, "answer_key": "B"},
+            ]
+        },
+    )
+    assert saved.status_code == 200
+    assert client.post(f"/api/v1/exams/{exam_id}/publish").status_code == 200
+    uploaded = client.post(
+        f"/api/v1/exams/{exam_id}/submissions/batch",
+        files=[
+            ("images", ("page.png", png_bytes, "image/png")),
+            ("student_identifiers", (None, "A")),
+        ],
+    ).json()["items"][0]["submission"]
+    client.app.dependency_overrides[main.get_grading_service] = lambda: GradingEngineService(
+        PartialPageReader()
+    )
+    assert client.post(f"/api/v1/exams/{exam_id}/grade-batch").status_code == 202
+    process_grading_jobs()
+    queue = client.get(f"/api/v1/exams/{exam_id}/review-queue").json()
+    assert queue["pending_question_count"] == 2
+    item = queue["items"][0]
+    assert item["coverage_complete"] is False
+    assert item["missing_printed_numbers"] == [28]
+    assert [question["printed_number"] for question in item["questions"]] == [27, 28]
+    assert item["questions"][0]["detected_printed_number"] == 27
+    detail = client.get(f"/api/v1/submissions/{uploaded['id']}/detail").json()
+    assert detail["final_grade"] is None
+    assert detail["coverage_complete"] is False
+    blocked_decision = client.patch(
+        f"/api/v1/submissions/{uploaded['id']}/answers/1/resolve", json={"decision": "B"}
+    )
+    assert blocked_decision.status_code == 409
+
+    replaced = client.patch(
+        f"/api/v1/submissions/{uploaded['id']}/replace-image?expected_image_revision=1",
+        files={"image": ("complete.png", png_bytes, "image/png")},
+    )
+    assert replaced.status_code == 200
+    assert replaced.json()["image_revision"] == 2
+    assert replaced.json()["coverage_complete"] is True
+    assert replaced.json()["grading_status"] == "PENDING_AI"
+    assert replaced.json()["answers"] == []
+
+
+def test_teacher_can_link_an_unreadable_question_region_before_confirming_answers(
+    client: TestClient, png_bytes: bytes, process_grading_jobs
+) -> None:
+    from gabaritai.grading import GradingEngineService
+    from gabaritai.schemas import DetectedQuestionRegion, GradingResult
+
+    class ReaderWithUnreadableQuestionNumber:
+        def grade(self, image_key, questions):
+            del image_key
+            regions = [
+                DetectedQuestionRegion(
+                    id="region-0001", detected_printed_number=27, region=[0.0, 0.0, 0.5, 0.5]
+                ),
+                DetectedQuestionRegion(
+                    id="region-0002", detected_printed_number=None, region=[0.5, 0.25, 1.0, 0.75]
+                ),
+            ]
+            return [
+                GradingResult(
+                    question_number=question.question_number,
+                    read_option="B" if question.question_number == 1 else None,
+                    confidence=0.8 if question.question_number == 1 else None,
+                    is_uncertain=True,
+                    uncertainty_reason="Confira a resposta na foto.",
+                    model_version="test-checkpoints",
+                    question_located=question.question_number == 1,
+                    detected_printed_number=27 if question.question_number == 1 else None,
+                    question_region=[0.0, 0.0, 0.5, 0.5] if question.question_number == 1 else None,
+                    question_region_id="region-0001" if question.question_number == 1 else None,
+                    detected_question_regions=regions,
+                )
+                for question in questions
+            ]
+
+    exam_id = create_exam(client)
+    configured = client.put(
+        f"/api/v1/exams/{exam_id}/answer-key",
+        json={
+            "questions": [
+                {"question_number": 1, "printed_number": 27, "options_count": 4, "answer_key": "A"},
+                {"question_number": 2, "printed_number": 28, "options_count": 4, "answer_key": "B"},
+            ]
+        },
+    )
+    assert configured.status_code == 200
+    assert client.post(f"/api/v1/exams/{exam_id}/publish").status_code == 200
+    uploaded = client.post(
+        f"/api/v1/exams/{exam_id}/submissions/batch",
+        files=[
+            ("images", ("page.png", png_bytes, "image/png")),
+            ("student_identifiers", (None, "A")),
+        ],
+    ).json()["items"][0]["submission"]
+    client.app.dependency_overrides[main.get_grading_service] = lambda: GradingEngineService(
+        ReaderWithUnreadableQuestionNumber()
+    )
+    assert client.post(f"/api/v1/exams/{exam_id}/grade-batch").status_code == 202
+    process_grading_jobs()
+
+    queue = client.get(f"/api/v1/exams/{exam_id}/review-queue").json()
+    assert [region["id"] for region in queue["items"][0]["question_regions"]] == [
+        "region-0001",
+        "region-0002",
+    ]
+    link_url = f"/api/v1/submissions/{uploaded['id']}/question-links/2"
+    link = client.patch(link_url, json={"region_id": "region-0001", "expected_image_revision": 1})
+    assert link.status_code == 200
+    assert link.json()["coverage_complete"] is False
+    linked = next(answer for answer in link.json()["answers"] if answer["question_number"] == 2)
+    assert linked["question_region_id"] == "region-0001"
+    assert linked["read_option"] is None
+    moved = next(answer for answer in link.json()["answers"] if answer["question_number"] == 1)
+    assert moved["question_region_id"] is None
+    assert moved["read_option"] is None
+
+    first_question_link = client.patch(
+        f"/api/v1/submissions/{uploaded['id']}/question-links/1",
+        json={"region_id": "region-0002", "expected_image_revision": 1},
+    )
+    assert first_question_link.status_code == 200
+    assert first_question_link.json()["coverage_complete"] is True
+    assigned_regions = [
+        answer["question_region_id"] for answer in first_question_link.json()["answers"]
+    ]
+    assert len(assigned_regions) == len(set(assigned_regions))
+
+    assert (
+        client.patch(
+            link_url, json={"region_id": "region-0001", "expected_image_revision": 1}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.patch(
+            link_url, json={"region_id": "region-0001", "expected_image_revision": 2}
+        ).status_code
+        == 409
+    )
+
+    assert (
+        client.patch(
+            f"/api/v1/submissions/{uploaded['id']}/answers/1/resolve", json={"decision": "B"}
+        ).status_code
+        == 200
+    )
+    resolved = client.patch(
+        f"/api/v1/submissions/{uploaded['id']}/answers/2/resolve", json={"decision": "B"}
+    )
+    assert resolved.status_code == 200
+    assert resolved.json()["grading_status"] == "GRADED"
+    assert resolved.json()["final_grade"] == 5.0
 
 
 def test_exam_creation_rolls_back_when_question_insert_fails(tmp_path: Path) -> None:

@@ -248,12 +248,11 @@ def test_final_grade_uses_half_up_decimal_rounding() -> None:
     assert _final_grade([True, *([False] * 15)], 16) == Decimal("0.63")
 
 
-@pytest.mark.parametrize(("confidence", "needs_review"), [(0.69, True), (0.70, False)])
-def test_confidence_threshold_boundary(
+@pytest.mark.parametrize("confidence", [0.69, 0.70, 0.95])
+def test_all_suggestions_require_human_confirmation_regardless_of_confidence(
     client: TestClient,
     png_bytes: bytes,
     confidence: float,
-    needs_review: bool,
     process_grading_jobs,
 ) -> None:
     exam_id = published_exam(client, 2)
@@ -267,8 +266,8 @@ def test_confidence_threshold_boundary(
                     question_number=question.question_number,
                     read_option="B",
                     confidence=confidence,
-                    is_uncertain=needs_review,
-                    uncertainty_reason="Leitura ambígua" if needs_review else None,
+                    is_uncertain=False,
+                    uncertainty_reason=None,
                     model_version="test-checkpoints",
                 )
                 for question in questions
@@ -281,9 +280,12 @@ def test_confidence_threshold_boundary(
     response = client.post(f"/api/v1/exams/{exam_id}/grade-batch")
     job = finish_job(client, exam_id, response, process_grading_jobs)
 
-    assert job["graded_count"] == (0 if needs_review else 1)
-    assert job["needs_review_count"] == (1 if needs_review else 0)
-    assert job["pending_question_count"] == (2 if needs_review else 0)
+    assert job["graded_count"] == 0
+    assert job["needs_review_count"] == 1
+    assert job["pending_question_count"] == 2
+    submission = client.get(f"/api/v1/exams/{exam_id}/submissions").json()["items"][0]
+    assert submission["grading_status"] == "NEEDS_REVIEW"
+    assert submission["final_grade"] is None
 
 
 def test_review_queue_priority_ties_and_custom_options(
@@ -380,9 +382,14 @@ def test_review_queue_priority_ties_and_custom_options(
     )
 
     assert queue["pending_submission_count"] == 3
-    assert queue["pending_question_count"] == 5
+    assert queue["pending_question_count"] == 12
     assert [item["submission_id"] for item in queue["items"]] == expected_order
-    assert [question["question_number"] for question in queue["items"][0]["questions"]] == [1, 2]
+    assert [question["question_number"] for question in queue["items"][0]["questions"]] == [
+        1,
+        2,
+        3,
+        4,
+    ]
     assert queue["items"][0]["questions"][0]["valid_options"] == ["A", "B"]
     assert queue["items"][0]["image_url"] == (f"/api/v1/submissions/{expected_order[0]}/image")
 

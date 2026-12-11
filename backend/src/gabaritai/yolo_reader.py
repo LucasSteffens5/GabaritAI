@@ -33,6 +33,7 @@ class YoloGradingEngine:
             [
                 {
                     "question_number": question.question_number,
+                    "printed_number": question.printed_number or question.question_number,
                     "options_count": question.options_count,
                 }
                 for question in questions
@@ -83,7 +84,7 @@ class YoloGradingEngine:
             GradingResult(
                 **answer,
                 model_version=model_version,
-                ocr_model_version=ocr_model_version,
+                ocr_model_version=ocr_model_version if answer.get("ocr_was_run") is True else None,
             )
             for answer in answers
         ]

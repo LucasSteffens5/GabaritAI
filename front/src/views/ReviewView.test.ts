@@ -24,8 +24,17 @@ const pendingQueue = {
     submission_id: 'submission-1',
     student_identifier: 'aluno-sintetico',
     image_url: '/api/v1/submissions/submission-1/image',
+    image_revision: 1,
+    coverage_complete: true,
+    missing_printed_numbers: [],
+    question_regions: [],
     questions: [{
       question_number: 1,
+      printed_number: 1,
+      detected_printed_number: 1,
+      question_located: true,
+      question_region: null,
+      question_region_id: null,
       valid_options: ['A', 'B'],
       read_option: 'A',
       confidence: 0.6,
@@ -200,7 +209,86 @@ describe('ReviewView', () => {
 
     expect(wrapper.text()).toContain('Não registrada (leitura histórica)')
     expect(wrapper.text()).toContain('OCR executado')
-    expect(wrapper.text()).toContain('Não registrado (leitura histórica)')
+    expect(wrapper.text()).toContain('Informação indisponível')
+    wrapper.unmount()
+    queryClient.clear()
+  })
+
+  it('does not show an OCR reader name when OCR was not run', async () => {
+    const noOcrQueue = {
+      ...pendingQueue,
+      items: [{
+        ...pendingQueue.items[0],
+        questions: [{
+          ...pendingQueue.items[0].questions[0],
+          read_option: null,
+          ocr_was_run: false,
+        }],
+      }],
+    }
+    const fetchMock = vi.fn((input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes('/exams?')) return Promise.resolve(jsonResponse({ items: [exam], total: 1, limit: 100, offset: 0 }))
+      if (url.endsWith('/exams/exam-1')) return Promise.resolve(jsonResponse(exam))
+      if (url.endsWith('/review-queue')) return Promise.resolve(jsonResponse(noOcrQueue))
+      throw new Error(`Unexpected request ${url}`)
+    })
+    const { wrapper, queryClient } = await mountReview(fetchMock)
+
+    expect(wrapper.text()).toContain('OCR não executado')
+    expect(wrapper.text()).not.toContain('PaddleOCR v5 (CPU)')
+    wrapper.unmount()
+    queryClient.clear()
+  })
+
+  it('lets a teacher inspect and link a detected region to an unreadable question', async () => {
+    const partialQueue = {
+      ...pendingQueue,
+      items: [{
+        ...pendingQueue.items[0],
+        coverage_complete: false,
+        missing_printed_numbers: [1],
+        question_regions: [
+          { id: 'region-0001', detected_printed_number: 27, region: [0, 0, 0.5, 0.5] },
+          { id: 'region-0002', detected_printed_number: null, region: [0.5, 0.25, 1, 0.75] },
+        ],
+        questions: [{
+          ...pendingQueue.items[0].questions[0],
+          printed_number: 27,
+          detected_printed_number: null,
+          question_located: false,
+          question_region: null,
+          question_region_id: null,
+          read_option: null,
+          ocr_was_run: true,
+        }],
+      }],
+    }
+    const queues = [partialQueue, partialQueue]
+    const fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/exams?')) return Promise.resolve(jsonResponse({ items: [exam], total: 1, limit: 100, offset: 0 }))
+      if (url.endsWith('/exams/exam-1')) return Promise.resolve(jsonResponse(exam))
+      if (url.endsWith('/review-queue')) return Promise.resolve(jsonResponse(queues.shift() ?? partialQueue))
+      if (url.endsWith('/question-links/1') && init?.method === 'PATCH') {
+        return Promise.resolve(jsonResponse({ id: 'submission-1', answers: [] }))
+      }
+      throw new Error(`Unexpected request ${init?.method ?? 'GET'} ${url}`)
+    })
+    const { wrapper, queryClient } = await mountReview(fetchMock)
+
+    await wrapper.get('.review-image-viewport img').trigger('load')
+    expect(wrapper.text()).toContain('Confira a região desta questão')
+    await wrapper.get('.question-region-actions .button-primary').trigger('click')
+    await flushPromises()
+
+    const patchCall = fetchMock.mock.calls.find(([url, init]) =>
+      String(url).endsWith('/question-links/1') && init?.method === 'PATCH')
+    expect(JSON.parse(String(patchCall?.[1]?.body))).toEqual({
+      region_id: 'region-0001',
+      expected_image_revision: 1,
+    })
+    expect(wrapper.text()).toContain('Região vinculada. Confira a marca e confirme a resposta.')
     wrapper.unmount()
     queryClient.clear()
   })

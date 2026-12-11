@@ -118,7 +118,10 @@ export type BatchSubmissionResult = components['schemas']['BatchSubmissionResult
 export type ReviewQueue = components['schemas']['ReviewQueue']
 export type ReviewQueueItem = components['schemas']['ReviewQueueItem']
 export type ReviewQuestion = components['schemas']['ReviewQuestion']
+export type DetectedQuestionRegion = components['schemas']['DetectedQuestionRegion']
 export type ManualDecision = components['schemas']['ResolveAnswer']['decision']
+export type QualityOverrideRequest = components['schemas']['QualityOverrideRequest']
+export type QuestionLinkRequest = components['schemas']['QuestionLinkRequest']
 
 export interface ExamResultsQuery {
   limit: number
@@ -248,16 +251,31 @@ export function replaceSubmissionImage(
   image: File,
   onProgress: (progress: UploadProgress) => void,
   signal: AbortSignal,
+  expectedImageRevision?: number,
 ): Promise<SubmissionDetail> {
   const form = new FormData()
   form.append('image', image)
+  const query = expectedImageRevision === undefined
+    ? ''
+    : `?expected_image_revision=${expectedImageRevision}`
   return uploadRequest(
     'PATCH',
-    `/submissions/${submissionId}/replace-image`,
+    `/submissions/${submissionId}/replace-image${query}`,
     form,
     onProgress,
     signal,
   )
+}
+
+export function approveSubmissionQuality(
+  submissionId: string,
+  payload: QualityOverrideRequest,
+): Promise<SubmissionSummary> {
+  return apiRequest(`/submissions/${submissionId}/quality-override`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
 }
 
 export function fetchSubmissions(
@@ -301,5 +319,17 @@ export function resolveAnswer(
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ decision }),
+  })
+}
+
+export function linkQuestionToRegion(
+  submissionId: string,
+  questionNumber: number,
+  payload: QuestionLinkRequest,
+): Promise<SubmissionDetail> {
+  return apiRequest(`/submissions/${submissionId}/question-links/${questionNumber}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   })
 }

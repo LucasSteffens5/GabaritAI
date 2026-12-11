@@ -43,7 +43,9 @@ ManualDecision = Literal[
 class ApiModel(BaseModel):
     model_config = ConfigDict(extra="forbid", from_attributes=True)
 
-    @field_serializer("created_at", "updated_at", check_fields=False, when_used="json")
+    @field_serializer(
+        "created_at", "updated_at", "quality_override_at", check_fields=False, when_used="json"
+    )
     def serialize_utc(self, value: datetime | None) -> str | None:
         if value is None:
             return None
@@ -68,6 +70,7 @@ class ExamCreate(ApiModel):
 
 class QuestionInput(ApiModel):
     question_number: int = Field(gt=0, strict=True)
+    printed_number: int | None = Field(default=None, gt=0, strict=True)
     options_count: int | None = Field(default=None, ge=2, le=26, strict=True)
     answer_key: str | None = Field(default=None, min_length=1, max_length=1)
 
@@ -85,6 +88,7 @@ class QuestionsReplace(ApiModel):
 
 class AnswerKeyQuestionInput(ApiModel):
     question_number: int = Field(gt=0, strict=True)
+    printed_number: int | None = Field(default=None, gt=0, strict=True)
     options_count: int = Field(ge=2, le=26, strict=True)
     answer_key: str | None = Field(min_length=1, max_length=1)
 
@@ -114,6 +118,7 @@ class QuestionRead(ApiModel):
     id: UUID
     exam_id: UUID
     question_number: int
+    printed_number: int
     options_count: int
     answer_key: str | None
     is_custom_options: bool
@@ -144,6 +149,11 @@ class SubmissionSummary(ApiModel):
     image_url: str
     quality_gate_status: QualityStatus
     quality_failure_reasons: list[QualityReason]
+    quality_override_reason: str | None = None
+    quality_override_by: str | None = None
+    quality_override_at: datetime | None = None
+    image_revision: int = 1
+    coverage_complete: bool = True
     grading_status: GradingStatus
     final_grade: float | None
     created_at: datetime
@@ -160,6 +170,10 @@ class SubmissionAnswerRead(ApiModel):
     ocr_model_version: str | None = None
     suggestion_source: Literal["yolo_boxes", "image_analysis"] | None = None
     ocr_was_run: bool | None = None
+    question_located: bool = True
+    detected_printed_number: int | None = None
+    question_region: list[float] | None = None
+    question_region_id: str | None = None
     is_uncertain: bool
     uncertainty_reason: str | None
     manual_override: str | None
@@ -189,6 +203,11 @@ class GradingJobRead(ApiModel):
 
 class ReviewQuestion(ApiModel):
     question_number: int
+    printed_number: int
+    detected_printed_number: int | None = None
+    question_located: bool = True
+    question_region: list[float] | None = None
+    question_region_id: str | None = None
     valid_options: list[str]
     read_option: str | None
     confidence: float | None
@@ -198,10 +217,20 @@ class ReviewQuestion(ApiModel):
     ocr_was_run: bool | None = None
 
 
+class DetectedQuestionRegion(ApiModel):
+    id: str = Field(min_length=1, max_length=40)
+    detected_printed_number: int | None = None
+    region: list[float] = Field(min_length=4, max_length=4)
+
+
 class ReviewQueueItem(ApiModel):
     submission_id: UUID
     student_identifier: str
     image_url: str
+    image_revision: int = 1
+    coverage_complete: bool = True
+    missing_printed_numbers: list[int] = Field(default_factory=list)
+    question_regions: list[DetectedQuestionRegion] = Field(default_factory=list)
     questions: list[ReviewQuestion]
 
 
@@ -215,6 +244,25 @@ class ResolveAnswer(ApiModel):
     decision: ManualDecision
 
 
+class QualityOverrideRequest(ApiModel):
+    justification: str = Field(min_length=8, max_length=500)
+    responsible_name: str = Field(min_length=2, max_length=120)
+    expected_image_revision: int = Field(ge=1, strict=True)
+
+    @field_validator("justification", "responsible_name")
+    @classmethod
+    def strip_required_text(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("This field cannot be blank")
+        return normalized
+
+
+class QuestionLinkRequest(ApiModel):
+    region_id: str = Field(min_length=1, max_length=40)
+    expected_image_revision: int = Field(ge=1, strict=True)
+
+
 class GradingResult(ApiModel):
     question_number: int
     read_option: str | None
@@ -225,6 +273,11 @@ class GradingResult(ApiModel):
     ocr_model_version: str | None = None
     suggestion_source: Literal["yolo_boxes", "image_analysis"] | None = None
     ocr_was_run: bool | None = None
+    question_located: bool = True
+    detected_printed_number: int | None = None
+    question_region: list[float] | None = None
+    question_region_id: str | None = None
+    detected_question_regions: list[DetectedQuestionRegion] = Field(default_factory=list)
 
 
 class SubmissionPage(ApiModel):
@@ -263,6 +316,7 @@ class ExamResultsPage(ApiModel):
 
 class ResultQuestion(ApiModel):
     question_number: int
+    printed_number: int
     read_option: str | None
     manual_override: str | None
     effective_option: str | None

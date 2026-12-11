@@ -109,4 +109,91 @@ describe('ExamUploadPanel', () => {
     wrapper.unmount()
     queryClient.clear()
   })
+
+  it('shows rejection reasons and requires a responsible person and reason before approval', async () => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true,
+      value(this: HTMLDialogElement) { this.setAttribute('open', '') },
+    })
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.removeAttribute('open')
+        this.dispatchEvent(new Event('close'))
+      },
+    })
+    const rejectedSubmission = {
+      ...submission,
+      quality_gate_status: 'REJECTED',
+      quality_failure_reasons: ['CROPPED'],
+      quality_override_at: null,
+      quality_override_by: null,
+      quality_override_reason: null,
+      image_revision: 3,
+    }
+    let overridePayload: unknown
+    let approvalSaved = false
+    const fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname.endsWith('/submissions')) {
+        return Promise.resolve(jsonResponse({
+          items: [approvalSaved
+            ? {
+                ...rejectedSubmission,
+                quality_override_by: 'Professora Ana',
+                quality_override_reason: 'Foto conferida manualmente.',
+                quality_override_at: '2026-12-08T12:30:00Z',
+              }
+            : rejectedSubmission],
+          total: 1,
+          limit: 20,
+          offset: 0,
+        }))
+      }
+      if (url.pathname.endsWith('/review-queue')) return Promise.resolve(jsonResponse(emptyQueue))
+      if (url.pathname.endsWith('/quality-override') && init?.method === 'POST') {
+        overridePayload = JSON.parse(String(init.body))
+        approvalSaved = true
+        return Promise.resolve(jsonResponse({
+          ...rejectedSubmission,
+          quality_override_by: 'Professora Ana',
+          quality_override_reason: 'Foto conferida manualmente.',
+          quality_override_at: '2026-12-08T12:30:00Z',
+        }))
+      }
+      throw new Error(`Unexpected request ${url.pathname}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = mount(ExamUploadPanel, {
+      props: { examId },
+      global: {
+        plugins: [[VueQueryPlugin, { queryClient }]],
+        stubs: { RouterLink: true },
+      },
+    })
+
+    await flushPromises()
+    expect(wrapper.text()).toContain('Cortada')
+    const approveButton = wrapper.findAll('button').find((button) =>
+      button.text().includes('Aprovar mesmo assim'))
+    if (!approveButton) throw new Error('The manual approval action was not rendered.')
+    await approveButton.trigger('click')
+    expect(wrapper.text()).toContain('A triagem recusou a foto')
+    expect(wrapper.text()).toContain('Cortada')
+    await wrapper.get('input[autocomplete="name"]').setValue('Professora Ana')
+    await wrapper.get('textarea').setValue('Foto conferida manualmente.')
+    await wrapper.get('dialog[aria-labelledby="override-title"] .button-primary').trigger('click')
+    await flushPromises()
+
+    expect(overridePayload).toEqual({
+      responsible_name: 'Professora Ana',
+      justification: 'Foto conferida manualmente.',
+      expected_image_revision: 3,
+    })
+    expect(wrapper.text()).toContain('Aprovada pelo professor')
+    expect(wrapper.text()).toContain('Justificativa: Foto conferida manualmente.')
+    wrapper.unmount()
+    queryClient.clear()
+  })
 })

@@ -76,7 +76,7 @@ describe('API client', () => {
     await expect(gradeBatch(job.exam_id)).resolves.toMatchObject({ id: job.id, status: 'QUEUED' })
     await fetchGradingJob(job.exam_id, job.id)
 
-    expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+    expect(fetchMock.mock.calls.map(([url]) => new URL(String(url), 'http://localhost').pathname)).toEqual([
       '/api/v1/exams/00000000-0000-4000-8000-000000000002/grade-batch',
       '/api/v1/exams/00000000-0000-4000-8000-000000000002/grading-jobs/00000000-0000-4000-8000-000000000001',
     ])

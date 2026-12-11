@@ -54,7 +54,9 @@ class ExamQuestion(Base):
     __tablename__ = "exam_questions"
     __table_args__ = (
         UniqueConstraint("exam_id", "question_number", name="uq_exam_question_number"),
+        UniqueConstraint("exam_id", "printed_number", name="uq_exam_printed_number"),
         CheckConstraint("question_number > 0", name="ck_question_number_positive"),
+        CheckConstraint("printed_number > 0", name="ck_printed_number_positive"),
         CheckConstraint("options_count BETWEEN 2 AND 26", name="ck_question_options_count"),
         CheckConstraint("is_custom_options IN (0, 1)", name="ck_question_custom_options_boolean"),
     )
@@ -64,6 +66,11 @@ class ExamQuestion(Base):
         ForeignKey("exams.id", ondelete="RESTRICT"), nullable=False
     )
     question_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    printed_number: Mapped[int] = mapped_column(
+        Integer,
+        default=lambda context: context.get_current_parameters()["question_number"],
+        nullable=False,
+    )
     options_count: Mapped[int] = mapped_column(Integer, nullable=False)
     answer_key: Mapped[str | None] = mapped_column(String(1), nullable=True)
     is_custom_options: Mapped[bool] = mapped_column(default=False, nullable=False)
@@ -95,6 +102,7 @@ class Submission(Base):
             "AND json_array_length(quality_failure_reasons) = 0)",
             name="ck_submission_quality_reasons_status",
         ),
+        CheckConstraint("image_revision > 0", name="ck_submission_image_revision_positive"),
         Index("ix_submissions_exam_created_id", "exam_id", "created_at", "id"),
     )
 
@@ -106,6 +114,16 @@ class Submission(Base):
     image_key: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     quality_gate_status: Mapped[str] = mapped_column(String(16), default="PENDING", nullable=False)
     quality_failure_reasons: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    quality_override_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    quality_override_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    quality_override_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    image_revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    coverage_complete: Mapped[bool] = mapped_column(default=True, nullable=False)
+    detected_question_regions: Mapped[list[dict[str, object]]] = mapped_column(
+        JSON, default=list, server_default="[]", nullable=False
+    )
     grading_status: Mapped[str] = mapped_column(String(16), default="PENDING_AI", nullable=False)
     final_grade: Mapped[Decimal | None] = mapped_column(Numeric(4, 2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -180,6 +198,10 @@ class SubmissionAnswer(Base):
     ocr_model_version: Mapped[str | None] = mapped_column(String(120), nullable=True)
     suggestion_source: Mapped[str | None] = mapped_column(String(24), nullable=True)
     ocr_was_run: Mapped[bool | None] = mapped_column(nullable=True)
+    question_located: Mapped[bool] = mapped_column(default=True, nullable=False)
+    detected_printed_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    question_region: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
+    question_region_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
     is_uncertain: Mapped[bool] = mapped_column(default=True, nullable=False)
     uncertainty_reason: Mapped[str | None] = mapped_column(String(100), nullable=True)
     manual_override: Mapped[str | None] = mapped_column(String(8), nullable=True)

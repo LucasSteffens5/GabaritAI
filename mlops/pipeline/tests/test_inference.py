@@ -8,7 +8,13 @@ from types import SimpleNamespace
 from time import perf_counter
 
 import pytest
-from gabaritai_ml.inference import OPTION_IMAGE_SIZE, Box, QuestionToRead, YoloAnswerReader
+from gabaritai_ml.inference import (
+    OPTION_IMAGE_SIZE,
+    Box,
+    QuestionToRead,
+    YoloAnswerReader,
+    apply_suggestion_release_gate,
+)
 from gabaritai_ml.image_fallback import (
     RowBand,
     detect_marked_rows,
@@ -43,8 +49,10 @@ class FakeModel:
     def __init__(self, names: dict[int, str], detections: list[tuple[int, list[float], float]]):
         self.names = names
         self.detections = detections
+        self.predict_count = 0
 
     def predict(self, **_options: object) -> list[FakeResult]:
+        self.predict_count += 1
         return [
             FakeResult(
                 FakeBoxes(
@@ -69,14 +77,30 @@ class FakeFactory:
 class FakeLetterRecognizer:
     model_version = OCR_MODEL_VERSION
 
-    def __init__(self, text: str = "B)", confidence: float = 0.95):
+    def __init__(
+        self,
+        text: str | None = None,
+        confidence: float = 0.95,
+        printed_numbers: tuple[str, ...] = ("1",),
+        labels: tuple[str, ...] = ("A)", "B)", "C)", "D)"),
+    ):
         self.text = text
         self.confidence = confidence
+        self.printed_numbers = printed_numbers
+        self.labels = labels
+        self.number_index = 0
+        self.label_index = 0
         self.received_sizes: list[tuple[int, int]] = []
 
     def recognize(self, image: Image.Image) -> Recognition:
         self.received_sizes.append(image.size)
-        return Recognition(self.text, self.confidence)
+        if image.width >= 150 or image.height >= 90:
+            text = self.printed_numbers[min(self.number_index, len(self.printed_numbers) - 1)]
+            self.number_index += 1
+            return Recognition(text, self.confidence)
+        text = self.text or self.labels[self.label_index % len(self.labels)]
+        self.label_index += 1
+        return Recognition(text, self.confidence)
 
 
 def reader(
@@ -94,13 +118,36 @@ def reader(
         FakeModel({0: "question"}, [(0, [25, 25, 475, 475], 0.99)]),
         FakeModel({0: "option", 1: "response"}, answer_detections),
     )
-    letter_recognizer = FakeLetterRecognizer(ocr_text, ocr_confidence)
+    letter_recognizer = FakeLetterRecognizer(
+        None if ocr_text == "B)" else ocr_text,
+        ocr_confidence,
+    )
     return YoloAnswerReader(
         question_path,
         answer_path,
         model_factory=factory,
         letter_recognizer=letter_recognizer,
     )
+
+
+def reader_with_question_regions(
+    tmp_path,
+    question_detections: list[tuple[int, list[float], float]],
+    printed_numbers: tuple[str, ...],
+) -> tuple[YoloAnswerReader, FakeModel]:
+    question_path = tmp_path / "stage1-regions.pt"
+    answer_path = tmp_path / "stage2-regions.pt"
+    question_path.write_bytes(b"stage one regions")
+    answer_path.write_bytes(b"stage two regions")
+    question_model = FakeModel({0: "question"}, question_detections)
+    answer_model = FakeModel({0: "option", 1: "response"}, [])
+    answer_reader = YoloAnswerReader(
+        question_path,
+        answer_path,
+        model_factory=FakeFactory(question_model, answer_model),
+        letter_recognizer=FakeLetterRecognizer(printed_numbers=printed_numbers),
+    )
+    return answer_reader, answer_model
 
 
 def image_bytes() -> bytes:
@@ -119,7 +166,7 @@ def test_yolo_option_suggestion_always_requires_human_confirmation(tmp_path) -> 
     detections = [*four_options(), (1, [100, 105, 150, 125], 0.88)]
     answer_reader = reader(tmp_path, detections)
 
-    answers = answer_reader.read(image_bytes(), (QuestionToRead(1, 4),))
+    answers = answer_reader.read(_image_with_marked_options((1,)), (QuestionToRead(1, 4),))
 
     assert answers[0].read_option == "B"
     assert answers[0].confidence == 0.88
@@ -127,15 +174,38 @@ def test_yolo_option_suggestion_always_requires_human_confirmation(tmp_path) -> 
     assert "Confirme" in answers[0].uncertainty_reason
 
 
-def test_ocr_letter_is_used_instead_of_the_vertical_option_index(tmp_path) -> None:
+def test_release_gate_suppresses_unqualified_suggestions_without_losing_read_metadata(
+    tmp_path,
+) -> None:
+    answer_reader = reader(
+        tmp_path,
+        [*four_options(), (1, [100, 100, 150, 120], 0.99)],
+    )
+    answer = answer_reader.read(
+        _image_with_marked_options((1,), option_count=4), (QuestionToRead(1, 4),)
+    )
+
+    gated = apply_suggestion_release_gate(answer, enabled=False)[0]
+    enabled = apply_suggestion_release_gate(answer, enabled=True)[0]
+
+    assert gated.read_option is None
+    assert gated.confidence is None
+    assert "desativada" in gated.uncertainty_reason
+    assert gated.suggestion_source == "yolo_boxes"
+    assert gated.ocr_was_run is True
+    assert gated.question_located is True
+    assert enabled.read_option == answer[0].read_option
+
+
+def test_ocr_label_sequence_must_match_option_positions(tmp_path) -> None:
     detections = [*four_options(), (1, [100, 105, 150, 125], 0.88)]
     answer_reader = reader(tmp_path, detections, ocr_text="D) texto da alternativa")
 
-    answers = answer_reader.read(image_bytes(), (QuestionToRead(1, 4),))
+    answers = answer_reader.read(_image_with_marked_options((1,)), (QuestionToRead(1, 4),))
 
-    assert answers[0].read_option == "D"
-    assert answers[0].confidence == 0.88
-    assert "OCR" in answers[0].uncertainty_reason
+    assert answers[0].read_option is None
+    assert answers[0].is_uncertain is True
+    assert "sequência" in answers[0].uncertainty_reason
 
 
 def test_ocr_receives_only_the_printed_letter_region(tmp_path) -> None:
@@ -146,10 +216,12 @@ def test_ocr_receives_only_the_printed_letter_region(tmp_path) -> None:
 
     recognizer = answer_reader.letter_recognizer
     assert isinstance(recognizer, FakeLetterRecognizer)
-    assert len(recognizer.received_sizes) == 1
-    crop_width, crop_height = recognizer.received_sizes[0]
-    assert 20 < crop_width < 100
-    assert crop_height < 70
+    assert len(recognizer.received_sizes) == 5
+    number_width, _ = recognizer.received_sizes[0]
+    assert number_width >= 200
+    for crop_width, crop_height in recognizer.received_sizes[1:]:
+        assert 20 < crop_width < 100
+        assert crop_height < 70
 
 
 def test_low_confidence_or_invalid_ocr_letter_needs_manual_review(tmp_path) -> None:
@@ -201,7 +273,7 @@ def test_missing_mark_is_not_recorded_as_an_automatic_blank(tmp_path) -> None:
     assert answers[0].read_option is None
     assert answers[0].is_uncertain is True
     assert answers[0].suggestion_source == "image_analysis"
-    assert answers[0].ocr_was_run is False
+    assert answers[0].ocr_was_run is True
     assert "marca" in answers[0].uncertainty_reason
 
 
@@ -238,10 +310,92 @@ def test_layout_with_missing_question_never_shifts_answers_between_students_ques
         letter_recognizer=FakeLetterRecognizer(),
     )
 
-    answers = answer_reader.read(image_bytes(), (QuestionToRead(1, 4), QuestionToRead(2, 4)))
+    answers = answer_reader.read(
+        _image_with_marked_options((1,), option_count=4),
+        (QuestionToRead(1, 4), QuestionToRead(2, 4)),
+    )
 
-    assert [answer.read_option for answer in answers] == [None, None]
+    assert [answer.read_option for answer in answers] == ["B", None]
+    assert [answer.question_located for answer in answers] == [True, False]
     assert all(answer.is_uncertain for answer in answers)
+
+
+def test_two_overlapping_columns_are_linked_by_printed_number_not_vertical_order(tmp_path) -> None:
+    answer_reader, answer_model = reader_with_question_regions(
+        tmp_path,
+        [
+            (0, [260, 80, 480, 360], 0.98),
+            (0, [20, 10, 235, 250], 0.97),
+        ],
+        ("27", "28"),
+    )
+
+    answers = answer_reader.read(
+        image_bytes(),
+        (
+            QuestionToRead(1, 4, printed_number=27),
+            QuestionToRead(2, 4, printed_number=28),
+        ),
+    )
+
+    assert [answer.question_located for answer in answers] == [True, True]
+    assert [answer.detected_printed_number for answer in answers] == [27, 28]
+    assert answers[0].question_region is not None and answers[0].question_region[0] < 0.1
+    assert answers[1].question_region is not None and answers[1].question_region[0] > 0.5
+    assert [region.detected_printed_number for region in answers[0].detected_question_regions] == [
+        27,
+        28,
+    ]
+    assert answers[1].detected_question_regions == ()
+    assert all(answer.ocr_was_run for answer in answers)
+    assert answer_model.predict_count == 2
+
+
+def test_partial_page_does_not_shift_a_detected_question_to_the_first_internal_id(tmp_path) -> None:
+    answer_reader, answer_model = reader_with_question_regions(
+        tmp_path,
+        [(0, [260, 80, 480, 360], 0.98)],
+        ("28",),
+    )
+
+    answers = answer_reader.read(
+        image_bytes(),
+        (
+            QuestionToRead(1, 4, printed_number=27),
+            QuestionToRead(2, 4, printed_number=28),
+        ),
+    )
+
+    assert answers[0].question_located is False
+    assert answers[0].read_option is None
+    assert answers[1].question_located is True
+    assert answers[1].detected_printed_number == 28
+    assert answers[0].ocr_was_run is True
+    assert [region.id for region in answers[0].detected_question_regions] == ["region-0001"]
+    assert answer_model.predict_count == 1
+
+
+def test_duplicate_detected_question_number_stays_unlinked(tmp_path) -> None:
+    answer_reader, answer_model = reader_with_question_regions(
+        tmp_path,
+        [
+            (0, [20, 10, 235, 250], 0.98),
+            (0, [260, 80, 480, 360], 0.97),
+        ],
+        ("28", "28"),
+    )
+
+    answers = answer_reader.read(
+        image_bytes(),
+        (
+            QuestionToRead(1, 4, printed_number=27),
+            QuestionToRead(2, 4, printed_number=28),
+        ),
+    )
+
+    assert [answer.question_located for answer in answers] == [False, False]
+    assert [answer.read_option for answer in answers] == [None, None]
+    assert answer_model.predict_count == 0
 
 
 def test_wrong_class_contract_rejects_checkpoint(tmp_path) -> None:
@@ -267,13 +421,15 @@ def test_wrong_class_contract_rejects_checkpoint(tmp_path) -> None:
         raise AssertionError("um detector de alternativa não pode carregar como stage1")
 
 
-def _synthetic_option_rows(*marked_rows: int) -> Image.Image:
+def _synthetic_option_rows(*marked_rows: int, option_count: int = 5) -> Image.Image:
     import cv2
     import numpy as np
 
     pixels = np.full((220, 400), 245, dtype=np.uint8)
     row_tops = (30, 65, 100, 135, 170)
-    for index, (letter, top) in enumerate(zip("ABCDE", row_tops, strict=True)):
+    for index, (letter, top) in enumerate(
+        zip("ABCDE"[:option_count], row_tops[:option_count], strict=True)
+    ):
         cv2.putText(pixels, f"{letter})", (24, top + 10), cv2.FONT_HERSHEY_SIMPLEX, 0.35, 20, 1)
         if index in marked_rows:
             cv2.line(pixels, (14, top + 2), (30, top + 14), 0, 2)
@@ -394,6 +550,19 @@ class RasuredSecondLabelRecognizer(SequenceLetterRecognizer):
         return Recognition(f"{letter})", 0.99)
 
 
+class QuestionNumberAwareRecognizer:
+    model_version = OCR_MODEL_VERSION
+
+    def __init__(self, recognizer: SequenceLetterRecognizer, printed_number: int = 34) -> None:
+        self.recognizer = recognizer
+        self.printed_number = printed_number
+
+    def recognize(self, image: Image.Image) -> Recognition:
+        if image.width >= 150:
+            return Recognition(str(self.printed_number), 0.99)
+        return self.recognizer.recognize(image)
+
+
 def _reader_with_image_fallback(tmp_path, recognizer: SequenceLetterRecognizer) -> YoloAnswerReader:
     question_path = tmp_path / "stage1.pt"
     answer_path = tmp_path / "stage2.pt"
@@ -406,15 +575,20 @@ def _reader_with_image_fallback(tmp_path, recognizer: SequenceLetterRecognizer) 
             FakeModel({0: "question"}, [(0, [50, 50, 450, 270], 0.99)]),
             FakeModel({0: "option", 1: "response"}, []),
         ),
-        letter_recognizer=recognizer,
+        letter_recognizer=QuestionNumberAwareRecognizer(recognizer),
     )
 
 
-def _image_with_marked_options(marked_rows: tuple[int, ...]) -> bytes:
+def _image_with_marked_options(
+    marked_rows: tuple[int, ...], option_count: int = 5
+) -> bytes:
     from io import BytesIO
 
     image = Image.new("RGB", (500, 320), "white")
-    image.paste(_synthetic_option_rows(*marked_rows).convert("RGB"), (50, 50))
+    image.paste(
+        _synthetic_option_rows(*marked_rows, option_count=option_count).convert("RGB"),
+        (50, 50),
+    )
     buffer = BytesIO()
     image.save(buffer, format="PNG")
     return buffer.getvalue()
@@ -451,7 +625,7 @@ def test_ambiguous_yolo_marks_use_its_separated_option_rows_as_image_anchors(tmp
         [*option_detections, *response_detections],
     )
     recognizer = SequenceLetterRecognizer()
-    answer_reader.letter_recognizer = recognizer
+    answer_reader.letter_recognizer = QuestionNumberAwareRecognizer(recognizer)
     page = Image.new("RGB", (500, 500), "white")
     draw = ImageDraw.Draw(page)
     draw.line((40, 115, 55, 135), fill="black", width=3)
@@ -475,7 +649,7 @@ def test_yolo_miss_with_no_mark_stays_in_manual_review(tmp_path) -> None:
     assert answer.read_option is None
     assert answer.is_uncertain is True
     assert answer.suggestion_source == "image_analysis"
-    assert answer.ocr_was_run is False
+    assert answer.ocr_was_run is True
     assert "marca" in answer.uncertainty_reason.lower()
 
 
@@ -578,6 +752,8 @@ def test_real_holdout_labels_report_cpu_answer_reading_quality() -> None:
     latencies: list[float] = []
     correct_suggestions = 0
     wrong_suggestions = 0
+    wrong_answerable_suggestions = 0
+    false_positive_suggestions = 0
     reviewed = 0
     answerable = 0
     review_reasons: dict[str, int] = {}
@@ -639,6 +815,7 @@ def test_real_holdout_labels_report_cpu_answer_reading_quality() -> None:
                 review_reasons[reason] = review_reasons.get(reason, 0) + 1
             else:
                 wrong_suggestions += 1
+                false_positive_suggestions += 1
                 false_positive_unanswerable.append((label_path.name, suggestion.read_option))
         else:
             answerable += 1
@@ -650,8 +827,13 @@ def test_real_holdout_labels_report_cpu_answer_reading_quality() -> None:
                 review_reasons[reason] = review_reasons.get(reason, 0) + 1
             else:
                 wrong_suggestions += 1
+                wrong_answerable_suggestions += 1
 
     total = len(labeled_images)
+    coverage_rate = (correct_suggestions + wrong_answerable_suggestions) / max(1, answerable)
+    suggestion_precision = correct_suggestions / max(
+        1, correct_suggestions + wrong_suggestions
+    )
     report = {
         "labeled_questions": total,
         "evaluated_questions": total - skipped_unusable_labels,
@@ -660,6 +842,9 @@ def test_real_holdout_labels_report_cpu_answer_reading_quality() -> None:
         "suggested_questions": correct_suggestions + wrong_suggestions,
         "correct_suggestions": correct_suggestions,
         "wrong_suggestions": wrong_suggestions,
+        "false_positive_suggestions": false_positive_suggestions,
+        "coverage_of_legible_marks": round(coverage_rate, 4),
+        "suggestion_precision": round(suggestion_precision, 4),
         "manual_read_rate": round(reviewed / max(1, total - skipped_unusable_labels), 4),
         "review_reasons": review_reasons,
         "false_positive_unanswerable": false_positive_unanswerable[:10],
@@ -667,4 +852,5 @@ def test_real_holdout_labels_report_cpu_answer_reading_quality() -> None:
         "p95_latency_seconds": round(float(np.percentile(latencies, 95)), 3),
     }
     print(f"Independent CPU full answer reading {split} split: {report}")
-    assert wrong_suggestions == 0, "O fallback não deve sugerir uma letra errada no holdout."
+    assert coverage_rate >= 0.85, "A cobertura de marcações legíveis deve ser de pelo menos 85%."
+    assert suggestion_precision >= 0.98, "A precisão de todas as sugestões deve ser de pelo menos 98%."

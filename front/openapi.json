@@ -1452,6 +1452,23 @@
               "format": "uuid",
               "title": "Submission Id"
             }
+          },
+          {
+            "name": "expected_image_revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected Image Revision"
+            }
           }
         ],
         "responses": {
@@ -1550,6 +1567,116 @@
                     "type": "string",
                     "format": "binary"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission_id}/quality-override": {
+      "post": {
+        "summary": "Submission Quality Override",
+        "operationId": "submission_quality_override_api_v1_submissions__submission_id__quality_override_post",
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Submission Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QualityOverrideRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito com o estado atual.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload acima do limite.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Tipo de conte\u00fado n\u00e3o aceito.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inv\u00e1lidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Banco ou storage indispon\u00edvel.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna sem detalhes sens\u00edveis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2158,6 +2285,126 @@
         }
       }
     },
+    "/api/v1/submissions/{submission_id}/question-links/{question_number}": {
+      "patch": {
+        "summary": "Question Link",
+        "operationId": "question_link_api_v1_submissions__submission_id__question_links__question_number__patch",
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Submission Id"
+            }
+          },
+          {
+            "name": "question_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Question Number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionLinkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito com o estado atual.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload acima do limite.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Tipo de conte\u00fado n\u00e3o aceito.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dados inv\u00e1lidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Banco ou storage indispon\u00edvel.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha interna sem detalhes sens\u00edveis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/submissions/{submission_id}/answers/{question_number}/resolve": {
       "patch": {
         "summary": "Answer Resolve",
@@ -2386,6 +2633,18 @@
             "exclusiveMinimum": 0.0,
             "title": "Question Number"
           },
+          "printed_number": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Number"
+          },
           "options_count": {
             "type": "integer",
             "maximum": 26.0,
@@ -2519,6 +2778,43 @@
           "image"
         ],
         "title": "Body_submission_create_api_v1_exams__exam_id__submissions_post"
+      },
+      "DetectedQuestionRegion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "detected_printed_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Printed Number"
+          },
+          "region": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Region"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "region"
+        ],
+        "title": "DetectedQuestionRegion"
       },
       "ErrorDetail": {
         "properties": {
@@ -2975,12 +3271,53 @@
         ],
         "title": "GradingJobRead"
       },
+      "QualityOverrideRequest": {
+        "properties": {
+          "justification": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 8,
+            "title": "Justification"
+          },
+          "responsible_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Responsible Name"
+          },
+          "expected_image_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Image Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "justification",
+          "responsible_name",
+          "expected_image_revision"
+        ],
+        "title": "QualityOverrideRequest"
+      },
       "QuestionInput": {
         "properties": {
           "question_number": {
             "type": "integer",
             "exclusiveMinimum": 0.0,
             "title": "Question Number"
+          },
+          "printed_number": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Number"
           },
           "options_count": {
             "anyOf": [
@@ -3016,6 +3353,28 @@
         ],
         "title": "QuestionInput"
       },
+      "QuestionLinkRequest": {
+        "properties": {
+          "region_id": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Region Id"
+          },
+          "expected_image_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Image Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "region_id",
+          "expected_image_revision"
+        ],
+        "title": "QuestionLinkRequest"
+      },
       "QuestionRead": {
         "properties": {
           "id": {
@@ -3031,6 +3390,10 @@
           "question_number": {
             "type": "integer",
             "title": "Question Number"
+          },
+          "printed_number": {
+            "type": "integer",
+            "title": "Printed Number"
           },
           "options_count": {
             "type": "integer",
@@ -3058,6 +3421,7 @@
           "id",
           "exam_id",
           "question_number",
+          "printed_number",
           "options_count",
           "answer_key",
           "is_custom_options"
@@ -3130,6 +3494,10 @@
           "question_number": {
             "type": "integer",
             "title": "Question Number"
+          },
+          "printed_number": {
+            "type": "integer",
+            "title": "Printed Number"
           },
           "read_option": {
             "anyOf": [
@@ -3261,6 +3629,7 @@
         "type": "object",
         "required": [
           "question_number",
+          "printed_number",
           "read_option",
           "manual_override",
           "effective_option",
@@ -3277,6 +3646,51 @@
           "question_number": {
             "type": "integer",
             "title": "Question Number"
+          },
+          "printed_number": {
+            "type": "integer",
+            "title": "Printed Number"
+          },
+          "detected_printed_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Printed Number"
+          },
+          "question_located": {
+            "type": "boolean",
+            "title": "Question Located",
+            "default": true
+          },
+          "question_region": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Region"
+          },
+          "question_region_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Region Id"
           },
           "valid_options": {
             "items": {
@@ -3353,6 +3767,7 @@
         "type": "object",
         "required": [
           "question_number",
+          "printed_number",
           "valid_options",
           "read_option",
           "confidence",
@@ -3401,6 +3816,30 @@
           "image_url": {
             "type": "string",
             "title": "Image Url"
+          },
+          "image_revision": {
+            "type": "integer",
+            "title": "Image Revision",
+            "default": 1
+          },
+          "coverage_complete": {
+            "type": "boolean",
+            "title": "Coverage Complete",
+            "default": true
+          },
+          "missing_printed_numbers": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Missing Printed Numbers"
+          },
+          "question_regions": {
+            "items": {
+              "$ref": "#/components/schemas/DetectedQuestionRegion"
+            },
+            "type": "array",
+            "title": "Question Regions"
           },
           "questions": {
             "items": {
@@ -3506,6 +3945,47 @@
             ],
             "title": "Ocr Was Run"
           },
+          "question_located": {
+            "type": "boolean",
+            "title": "Question Located",
+            "default": true
+          },
+          "detected_printed_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Printed Number"
+          },
+          "question_region": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Region"
+          },
+          "question_region_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Region Id"
+          },
           "is_uncertain": {
             "type": "boolean",
             "title": "Is Uncertain"
@@ -3601,6 +4081,49 @@
             },
             "type": "array",
             "title": "Quality Failure Reasons"
+          },
+          "quality_override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Override Reason"
+          },
+          "quality_override_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Override By"
+          },
+          "quality_override_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Override At"
+          },
+          "image_revision": {
+            "type": "integer",
+            "title": "Image Revision",
+            "default": 1
+          },
+          "coverage_complete": {
+            "type": "boolean",
+            "title": "Coverage Complete",
+            "default": true
           },
           "grading_status": {
             "type": "string",
@@ -3742,6 +4265,49 @@
             },
             "type": "array",
             "title": "Quality Failure Reasons"
+          },
+          "quality_override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Override Reason"
+          },
+          "quality_override_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Override By"
+          },
+          "quality_override_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Override At"
+          },
+          "image_revision": {
+            "type": "integer",
+            "title": "Image Revision",
+            "default": 1
+          },
+          "coverage_complete": {
+            "type": "boolean",
+            "title": "Coverage Complete",
+            "default": true
           },
           "grading_status": {
             "type": "string",
@@ -3890,6 +4456,49 @@
             },
             "type": "array",
             "title": "Quality Failure Reasons"
+          },
+          "quality_override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Override Reason"
+          },
+          "quality_override_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Override By"
+          },
+          "quality_override_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Override At"
+          },
+          "image_revision": {
+            "type": "integer",
+            "title": "Image Revision",
+            "default": 1
+          },
+          "coverage_complete": {
+            "type": "boolean",
+            "title": "Coverage Complete",
+            "default": true
           },
           "grading_status": {
             "type": "string",
