@@ -9,7 +9,7 @@ description = "Shared reproducible training pipeline for GabaritAI"
 requires-python = ">=3.11,<3.13"
 dependencies = [
   "ultralytics==8.4.215",
-  "Pillow==12.1.0",
+  "Pillow==13.0.0",
   "PyYAML==6.0.3",
 ]
 
