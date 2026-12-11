@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 async function makePng(
   page: import('@playwright/test').Page,
@@ -51,6 +52,26 @@ async function makeReviewScan(page: import('@playwright/test').Page): Promise<Bu
     return canvas.toDataURL('image/png').split(',')[1]
   })
   return Buffer.from(base64, 'base64')
+}
+
+async function waitForGradingJob(
+  request: import('@playwright/test').APIRequestContext,
+  api: string,
+  examId: string,
+): Promise<void> {
+  const enqueue = await request.post(`${api}/exams/${examId}/grade-batch`)
+  expect(enqueue.status()).toBe(202)
+  const accepted = await enqueue.json() as { id: string }
+
+  await expect.poll(async () => {
+    const response = await request.get(`${api}/exams/${examId}/grading-jobs/${accepted.id}`)
+    expect(response.status()).toBe(200)
+    const job = await response.json() as { status: string; error_message: string | null }
+    if (job.status === 'FAILED') {
+      throw new Error(job.error_message ?? 'O processamento da correção falhou.')
+    }
+    return job.status
+  }, { timeout: 300_000, intervals: [500, 1_000, 2_000, 5_000] }).toBe('COMPLETED')
 }
 
 test('uploads a mixed batch, replaces a rejected photo, and removes another', async ({ page, request }) => {
@@ -123,13 +144,27 @@ test('uploads a mixed batch, replaces a rejected photo, and removes another', as
   await page.keyboard.press('Escape')
   await expect(zoomButton).toBeFocused()
 
-  await darkCard.getByLabel('Reenviar foto de Aluno B').setInputFiles({
+  await darkCard.getByRole('button', { name: 'Aprovar mesmo assim' }).click()
+  const overrideDialog = page.getByRole('dialog', { name: 'Aprovar foto mesmo assim?' })
+  await expect(overrideDialog).toContainText('Muito escura')
+  await overrideDialog.getByLabel('Responsável').fill('Professora E2E')
+  await overrideDialog.getByLabel('Justificativa breve').fill('Foto revisada pelo professor.')
+  await overrideDialog.getByRole('button', { name: 'Confirmar aprovação' }).click()
+  await expect(approved.locator('article').filter({ hasText: 'Aluno B' })).toContainText(
+    'Aprovada pelo professor',
+  )
+  await expect(approved).toContainText('Justificativa: Foto revisada pelo professor.')
+  await expect(approved).toContainText('Triagem: Muito escura')
+  await expect(rejected).not.toContainText('Aluno B')
+
+  const angledCard = rejected.locator('article').filter({ hasText: 'Aluno D' })
+  await angledCard.getByLabel('Reenviar foto de Aluno D').setInputFiles({
     name: 'nova.png',
     mimeType: 'image/png',
     buffer: goodPng,
   })
-  await expect(approved).toContainText('Aluno B')
-  await expect(rejected).not.toContainText('Aluno B')
+  await expect(approved).toContainText('Aluno D')
+  await expect(rejected).not.toContainText('Aluno D')
 
   const croppedCard = rejected.locator('article').filter({ hasText: 'Aluno C' })
   await croppedCard.getByRole('button', { name: 'Excluir', exact: true }).click()
@@ -187,55 +222,147 @@ test('keeps a batch selected and refreshes the list after a lost response', asyn
   expect(serverAcceptedRequest).toBe(1)
 })
 
-test('grades approved scans and resolves the complete manual review queue', async ({ page, request }) => {
+test('grades the real B/E photo and publishes only after human confirmation', async ({ page, request }) => {
   const api = process.env.API_BASE_URL
   const created = await request.post(`${api}/exams`, {
-    data: { title: `Revisão E2E ${Date.now()}`, total_questions: 10 },
+    data: { title: `Revisão real E2E ${Date.now()}`, total_questions: 2 },
   })
   expect(created.status()).toBe(201)
   const exam = await created.json() as { id: string }
-  const questions = Array.from({ length: 10 }, (_, index) => ({
-    question_number: index + 1,
-    options_count: 4,
-    answer_key: 'B',
-  }))
+  const questions = [
+    { question_number: 1, printed_number: 34, options_count: 5, answer_key: 'B' },
+    { question_number: 2, printed_number: 35, options_count: 5, answer_key: 'E' },
+  ]
   expect((await request.put(`${api}/exams/${exam.id}/answer-key`, { data: { questions } })).status()).toBe(200)
   expect((await request.post(`${api}/exams/${exam.id}/publish`)).status()).toBe(200)
-  const png = await makeReviewScan(page)
+  const png = await readFile('/regression/reference.png')
   const upload = await request.post(`${api}/exams/${exam.id}/submissions/batch`, {
     multipart: {
-      images: { name: 'review-scan.png', mimeType: 'image/png', buffer: png },
-      student_identifiers: 'Aluno revisão',
+      images: { name: 'real-reference.png', mimeType: 'image/png', buffer: png },
+      student_identifiers: 'Aluno B/E',
     },
   })
   expect(upload.status()).toBe(200)
-  const submissionId = (await upload.json()).items[0].submission.id as string
+  const uploadedSubmission = (await upload.json()).items[0].submission as {
+    id: string
+    image_url: string
+  }
+  const submissionId = uploadedSubmission.id
+  const servedImage = await request.get(new URL(uploadedSubmission.image_url, api).toString())
+  expect(servedImage.status()).toBe(200)
+  expect(await servedImage.body()).toEqual(png)
 
   await page.goto(`/upload?examId=${exam.id}`)
+  await expect(page.getByText('Aluno B/E', { exact: true })).toBeVisible()
+  const rejectedCard = page.getByRole('region', { name: 'Reprovadas no Quality Gate' })
+    .locator('article').filter({ hasText: 'Aluno B/E' })
+  if (await rejectedCard.count()) {
+    await rejectedCard.getByRole('button', { name: 'Aprovar mesmo assim' }).click()
+    const overrideDialog = page.getByRole('dialog', { name: 'Aprovar foto mesmo assim?' })
+    await overrideDialog.getByLabel('Responsável').fill('Professora E2E')
+    await overrideDialog.getByLabel('Justificativa breve').fill('Foto real conferida na íntegra.')
+    await overrideDialog.getByRole('button', { name: 'Confirmar aprovação' }).click()
+    await expect(page.getByRole('region', { name: 'Prontas para Correção' }))
+      .toContainText('Aprovada pelo professor')
+  }
   await page.getByRole('button', { name: 'Corrigir fotos aprovadas' }).click()
-  await expect(page.getByRole('region', { name: 'Revisão humana pendente' })).toContainText('2 questões')
+  await expect(page.getByRole('region', { name: 'Revisão humana pendente' }))
+    .toContainText('2 questões', { timeout: 180_000 })
   await page.getByRole('link', { name: 'Revisar pendências' }).click()
   await expect(page).toHaveURL(new RegExp(`/revisao\\?examId=${exam.id}`))
   await expect(page.getByRole('heading', { name: /Questão/ })).toBeVisible()
+  await expect(page.getByText('Sem sugestão')).toBeVisible()
+  await expect(page.getByText('OCR executado').first()).toBeVisible()
   const viewport = page.getByLabel(/Foto\. Use as setas/)
   await expect(viewport.locator('img')).toBeVisible()
+  const reviewImage = viewport.locator('img')
+  await reviewImage.evaluate((image: HTMLImageElement) => image.decode())
+  const initialBounds = await page.evaluate(() => {
+    const viewportElement = document.querySelector('.review-image-viewport')
+    const imageElement = viewportElement?.querySelector('img')
+    if (!(viewportElement instanceof HTMLElement) || !(imageElement instanceof HTMLImageElement)) {
+      throw new Error('A foto da revisão não foi renderizada.')
+    }
+    const viewportRect = viewportElement.getBoundingClientRect()
+    const imageRect = imageElement.getBoundingClientRect()
+    return {
+      naturalRatio: imageElement.naturalWidth / imageElement.naturalHeight,
+      displayedRatio: imageRect.width / imageRect.height,
+      contained: imageRect.left >= viewportRect.left
+        && imageRect.top >= viewportRect.top
+        && imageRect.right <= viewportRect.right
+        && imageRect.bottom <= viewportRect.bottom,
+    }
+  })
+  expect(initialBounds.contained).toBe(true)
+  expect(Math.abs(initialBounds.displayedRatio - initialBounds.naturalRatio)).toBeLessThan(0.01)
+  await expect(page.getByText('100%', { exact: true }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Ir para questão na foto' }).click()
+  await expect(page.getByText(/^[1-4][0-9]{2}%$/)).toBeVisible()
+  await page.getByRole('button', { name: 'Ajustar foto inteira' }).click()
+  await expect(page.getByText('100%', { exact: true }).first()).toBeVisible()
   await page.getByRole('button', { name: 'Ampliar foto' }).click()
   const initialTransform = await viewport.locator('img').getAttribute('style')
   await viewport.focus()
   await page.keyboard.press('ArrowDown')
   const pannedTransform = await viewport.locator('img').getAttribute('style')
   expect(pannedTransform).not.toBe(initialTransform)
-  await page.getByRole('button', { name: 'Restaurar enquadramento' }).click()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowUp')
+  const desktopBounds = await viewport.boundingBox()
+  if (!desktopBounds) throw new Error('A área de navegação da foto não está visível.')
+  const beforeDrag = await viewport.locator('img').getAttribute('style')
+  await page.mouse.move(desktopBounds.x + desktopBounds.width / 2, desktopBounds.y + desktopBounds.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(desktopBounds.x + desktopBounds.width / 2 + 24, desktopBounds.y + desktopBounds.height / 2 + 16)
+  await page.mouse.up()
+  expect(await viewport.locator('img').getAttribute('style')).not.toBe(beforeDrag)
+  await page.getByRole('button', { name: 'Ajustar foto inteira' }).click()
 
   await page.setViewportSize({ width: 320, height: 900 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
+  const mobileBounds = await page.evaluate(() => {
+    const viewportElement = document.querySelector('.review-image-viewport')
+    const imageElement = viewportElement?.querySelector('img')
+    if (!(viewportElement instanceof HTMLElement) || !(imageElement instanceof HTMLImageElement)) {
+      throw new Error('A foto da revisão não foi renderizada no celular.')
+    }
+    const viewportRect = viewportElement.getBoundingClientRect()
+    const imageRect = imageElement.getBoundingClientRect()
+    return imageRect.left >= viewportRect.left
+      && imageRect.top >= viewportRect.top
+      && imageRect.right <= viewportRect.right
+      && imageRect.bottom <= viewportRect.bottom
+  })
+  expect(mobileBounds).toBe(true)
+  await page.getByRole('button', { name: 'Ampliar foto' }).click()
+  const touchStartBounds = await viewport.boundingBox()
+  if (!touchStartBounds) throw new Error('A área de navegação da foto não está visível no celular.')
+  const touchSession = await page.context().newCDPSession(page)
+  await touchSession.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+  const touchX = Math.round(touchStartBounds.x + touchStartBounds.width / 2)
+  const touchY = Math.round(touchStartBounds.y + touchStartBounds.height / 2)
+  const beforeTouch = await viewport.locator('img').getAttribute('style')
+  await touchSession.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: touchX, y: touchY, id: 1 }],
+  })
+  await touchSession.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ x: touchX + 20, y: touchY + 16, id: 1 }],
+  })
+  await touchSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await touchSession.detach()
+  expect(await viewport.locator('img').getAttribute('style')).not.toBe(beforeTouch)
+  await page.getByRole('button', { name: 'Ajustar foto inteira' }).click()
   await page.setViewportSize({ width: 833, height: 900 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
   await page.setViewportSize({ width: 834, height: 900 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
 
-  await page.getByRole('button', { name: 'A', exact: true }).click()
-  await page.getByRole('button', { name: 'A', exact: true }).click()
+  await page.getByRole('button', { name: 'B', exact: true }).click()
+  await page.getByRole('button', { name: 'E', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Revisão concluída' })).toBeVisible()
   const submission = await request.get(`${api}/submissions/${submissionId}`)
   expect(submission.status()).toBe(200)
@@ -245,26 +372,26 @@ test('grades approved scans and resolves the complete manual review queue', asyn
     answers: { manual_override: string | null; is_uncertain: boolean }[]
   }
   expect(detail.grading_status).toBe('GRADED')
-  expect(detail.final_grade).toBe(7)
+  expect(detail.final_grade).toBe(10)
   expect(detail.answers.filter((answer) => answer.is_uncertain && answer.manual_override).length).toBe(2)
 })
 
 test('shows persistent results and an auditable student mirror', async ({ page, request }) => {
+  test.setTimeout(300_000)
   const api = process.env.API_BASE_URL
   const created = await request.post(`${api}/exams`, {
-    data: { title: `Resultados E2E ${Date.now()}`, total_questions: 10 },
+    data: { title: `Resultados E2E ${Date.now()}`, total_questions: 2 },
   })
   expect(created.status()).toBe(201)
   const exam = await created.json() as { id: string }
-  const questions = Array.from({ length: 10 }, (_, index) => ({
-    question_number: index + 1,
-    options_count: 4,
-    answer_key: 'A',
-  }))
+  const questions = [
+    { question_number: 1, printed_number: 34, options_count: 5, answer_key: 'B' },
+    { question_number: 2, printed_number: 35, options_count: 5, answer_key: 'E' },
+  ]
   expect((await request.put(`${api}/exams/${exam.id}/answer-key`, { data: { questions } })).status()).toBe(200)
   expect((await request.post(`${api}/exams/${exam.id}/publish`)).status()).toBe(200)
 
-  const png = await makePng(page)
+  const png = await readFile('/regression/reference.png')
   const submissionIds: string[] = []
   for (let index = 0; index < 10; index += 1) {
     const uploaded = await request.post(`${api}/exams/${exam.id}/submissions/batch`, {
@@ -274,8 +401,25 @@ test('shows persistent results and an auditable student mirror', async ({ page, 
       },
     })
     expect(uploaded.status()).toBe(200)
-    const body = await uploaded.json() as { items: { submission: { id: string } }[] }
-    submissionIds.push(body.items[0].submission.id)
+    const body = await uploaded.json() as {
+      items: { submission: {
+        id: string
+        quality_gate_status: string
+        image_revision: number
+      } }[]
+    }
+    const submission = body.items[0].submission
+    submissionIds.push(submission.id)
+    if (submission.quality_gate_status === 'REJECTED') {
+      const approved = await request.post(`${api}/submissions/${submission.id}/quality-override`, {
+        data: {
+          justification: 'Foto integral conferida para o teste de resultados.',
+          responsible_name: 'Professora E2E',
+          expected_image_revision: submission.image_revision,
+        },
+      })
+      expect(approved.status()).toBe(200)
+    }
   }
   const darkPng = await makePng(page, 'dark')
   const rejectedUpload = await request.post(`${api}/exams/${exam.id}/submissions/batch`, {
@@ -285,19 +429,24 @@ test('shows persistent results and an auditable student mirror', async ({ page, 
     },
   })
   expect(rejectedUpload.status()).toBe(200)
-  expect((await request.post(`${api}/exams/${exam.id}/grade-batch`)).status()).toBe(200)
+  await waitForGradingJob(request, api, exam.id)
 
   const queueResponse = await request.get(`${api}/exams/${exam.id}/review-queue`)
   const queue = await queueResponse.json() as {
-    items: { submission_id: string; questions: { question_number: number }[] }[]
+    items: {
+      submission_id: string
+      coverage_complete: boolean
+      questions: { question_number: number; printed_number: number }[]
+    }[]
   }
   expect(queue.items.length).toBeGreaterThan(0)
+  expect(queue.items.every((item) => item.coverage_complete)).toBe(true)
   const reviewedIds = new Set(queue.items.map((item) => item.submission_id))
   for (const item of queue.items) {
     for (const question of item.questions) {
       expect((await request.patch(
         `${api}/submissions/${item.submission_id}/answers/${question.question_number}/resolve`,
-        { data: { decision: 'A' } },
+        { data: { decision: question.printed_number === 34 ? 'B' : 'E' } },
       )).status()).toBe(200)
     }
   }
@@ -334,5 +483,5 @@ test('shows persistent results and an auditable student mirror', async ({ page, 
   await expect(reviewedButton).toBeFocused()
 
   await page.getByRole('button', { name: 'Ver espelho de Aluno reprovado' }).click()
-  await expect(page.getByRole('dialog', { name: 'Aluno reprovado' })).toContainText('TOO_DARK')
+  await expect(page.getByRole('dialog', { name: 'Aluno reprovado' })).toContainText('Muito escura')
 })

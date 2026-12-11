@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { createExam, type ApiClientError } from '../api/client'
+import { userFriendlyApiError } from '../api/error-messages'
 
 const router = useRouter()
 const queryClient = useQueryClient()
@@ -28,8 +29,7 @@ const isSubmitting = computed(() => createMutation.isPending.value)
 const errorMessage = computed(() => {
   const error = createMutation.error.value as ApiClientError | null
   if (!error) return ''
-  if (error.kind === 'http') return error.body?.message ?? 'Não foi possível criar a prova.'
-  return error.message
+  return userFriendlyApiError(error, 'Não foi possível criar a prova. Confira os dados e tente novamente.')
 })
 
 function submitForm() {

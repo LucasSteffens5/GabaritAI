@@ -110,6 +110,7 @@ def create_exam(session: Session, payload: ExamCreate) -> Exam:
     exam.questions = [
         ExamQuestion(
             question_number=question_number,
+            printed_number=question_number,
             options_count=exam.default_options_count,
             answer_key=None,
             is_custom_options=False,
@@ -136,6 +137,7 @@ def replace_questions(session: Session, exam_id: str, questions: list[QuestionIn
     if exam.status != "DRAFT":
         raise ApiError(409, "STATE_CONFLICT", "Provas publicadas não podem ser alteradas.")
     seen: set[int] = set()
+    seen_printed: set[int] = set()
     supplied: dict[int, QuestionInput] = {}
     for input_question in questions:
         if (
@@ -144,6 +146,12 @@ def replace_questions(session: Session, exam_id: str, questions: list[QuestionIn
         ):
             raise ApiError(422, "VALIDATION_ERROR", "Número de questão duplicado ou fora da prova.")
         seen.add(input_question.question_number)
+        if input_question.printed_number is not None:
+            if input_question.printed_number in seen_printed:
+                raise ApiError(
+                    422, "VALIDATION_ERROR", "O número impresso deve ser único na prova."
+                )
+            seen_printed.add(input_question.printed_number)
         options_count = input_question.options_count or exam.default_options_count
         if not option_letter_is_valid(input_question.answer_key, options_count):
             raise ApiError(422, "VALIDATION_ERROR", "O gabarito não pertence às opções da questão.")
@@ -159,11 +167,19 @@ def replace_questions(session: Session, exam_id: str, questions: list[QuestionIn
         )
         answer_key = replacement.answer_key if replacement is not None else None
         saved_question = existing.get(question_number)
+        printed_number = (
+            replacement.printed_number
+            if replacement is not None and replacement.printed_number is not None
+            else saved_question.printed_number
+            if saved_question is not None
+            else question_number
+        )
         if saved_question is None:
             changed = True
             exam.questions.append(
                 ExamQuestion(
                     question_number=question_number,
+                    printed_number=printed_number,
                     options_count=options_count,
                     answer_key=answer_key,
                     is_custom_options=options_count != exam.default_options_count,
@@ -172,17 +188,24 @@ def replace_questions(session: Session, exam_id: str, questions: list[QuestionIn
         else:
             if (
                 saved_question.options_count,
+                saved_question.printed_number,
                 saved_question.answer_key,
                 saved_question.is_custom_options,
             ) != (
                 options_count,
+                printed_number,
                 answer_key,
                 options_count != exam.default_options_count,
             ):
                 changed = True
             saved_question.options_count = options_count
+            saved_question.printed_number = printed_number
             saved_question.answer_key = answer_key
             saved_question.is_custom_options = options_count != exam.default_options_count
+    printed_values = [question.printed_number for question in exam.questions]
+    if len(printed_values) != len(set(printed_values)):
+        session.rollback()
+        raise ApiError(422, "VALIDATION_ERROR", "O número impresso deve ser único na prova.")
     if changed:
         exam.updated_at = utc_now()
     session.commit()
@@ -221,6 +244,19 @@ def replace_answer_key(
                 }
             ],
         )
+    printed_numbers = [
+        question_input.printed_number
+        if question_input.printed_number is not None
+        else question_by_number[question_input.question_number].printed_number
+        for question_input in questions
+    ]
+    if len(printed_numbers) != len(set(printed_numbers)):
+        session.rollback()
+        raise ApiError(
+            422,
+            "VALIDATION_ERROR",
+            "O número impresso deve ser inteiro positivo e único por prova.",
+        )
     for question_input in questions:
         if not option_letter_is_valid(question_input.answer_key, question_input.options_count):
             session.rollback()
@@ -243,12 +279,20 @@ def replace_answer_key(
             session.rollback()
             raise ApiError(422, "VALIDATION_ERROR", "A matriz da prova está incompleta.")
         is_custom_options = question_input.options_count != exam.default_options_count
-        if (question.options_count, question.answer_key, question.is_custom_options) != (
+        printed_number = question_input.printed_number or question.printed_number
+        if (
+            question.options_count,
+            question.printed_number,
+            question.answer_key,
+            question.is_custom_options,
+        ) != (
             question_input.options_count,
+            printed_number,
             question_input.answer_key,
             is_custom_options,
         ):
             question.options_count = question_input.options_count
+            question.printed_number = printed_number
             question.answer_key = question_input.answer_key
             question.is_custom_options = is_custom_options
             changed = True
@@ -391,24 +435,6 @@ class IImageQualityGate(Protocol):
 
 
 QualityGateService = IImageQualityGate
-
-
-class StubImageQualityGate:
-    def evaluate(self, image: ImageInput) -> QualityGateResult:
-        filename = (image.original_filename or "").replace("\\", "/").rsplit("/", 1)[-1]
-        base_name = filename.rsplit(".", 1)[0].casefold()
-        reasons = tuple(
-            reason
-            for reason in ("BAD_ANGLE", "TOO_DARK", "CROPPED", "DAMAGED_OR_BLURRY")
-            if f"[{reason.lower()}]" in base_name
-        )
-        return QualityGateResult(
-            contract_version=image.contract_version,
-            model_version="stub-1",
-            status="REJECTED" if reasons else "APPROVED",
-            failure_reasons=reasons,
-            parameters={},
-        )
 
 
 class OpenCVImageQualityGate:

@@ -6,6 +6,7 @@ export type ExamCreate = components['schemas']['ExamCreate']
 export type AnswerKeyQuestion = components['schemas']['AnswerKeyQuestionInput']
 export type QuestionRead = components['schemas']['QuestionRead']
 export type ApiErrorBody = components['schemas']['ErrorResponse']
+export type GradingJob = components['schemas']['GradingJobRead']
 
 export type ApiClientError =
   | { kind: 'http'; status: number; body: ApiErrorBody | null }
@@ -25,7 +26,11 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
   return typeof body.code === 'string' && typeof body.message === 'string' && Array.isArray(body.details)
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs = 30_000,
+): Promise<T> {
   const controller = new AbortController()
   const externalSignal = init.signal
   let timedOut = false
@@ -34,7 +39,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   const timer = setTimeout(() => {
     timedOut = true
     controller.abort()
-  }, 30_000)
+  }, timeoutMs)
 
   try {
     const response = await fetch(`${apiBase}${path}`, { ...init, signal: controller.signal })
@@ -50,10 +55,14 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     }
     if (response.status === 204) return undefined as T
     const contentType = response.headers.get('content-type') ?? ''
-    if (!contentType.includes('application/json')) {
+    if (!/^application\/(?:[\w.-]+\+)?json(?:\s*;|$)/i.test(contentType)) {
       throw { kind: 'invalid-response', message: 'A resposta do servidor tem formato inválido.' } satisfies ApiClientError
     }
-    return (await response.json()) as T
+    try {
+      return (await response.json()) as T
+    } catch {
+      throw { kind: 'invalid-response', message: 'A resposta do servidor tem formato inválido.' } satisfies ApiClientError
+    }
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'kind' in error) throw error
     if (controller.signal.aborted) {
@@ -106,11 +115,13 @@ export type ResultQuestion = components['schemas']['ResultQuestion']
 export type ResultStatus = ExamResultItem['status']
 export type SubmissionPage = components['schemas']['SubmissionPage']
 export type BatchSubmissionResult = components['schemas']['BatchSubmissionResult']
-export type GradeBatchResult = components['schemas']['GradeBatchResult']
 export type ReviewQueue = components['schemas']['ReviewQueue']
 export type ReviewQueueItem = components['schemas']['ReviewQueueItem']
 export type ReviewQuestion = components['schemas']['ReviewQuestion']
+export type DetectedQuestionRegion = components['schemas']['DetectedQuestionRegion']
 export type ManualDecision = components['schemas']['ResolveAnswer']['decision']
+export type QualityOverrideRequest = components['schemas']['QualityOverrideRequest']
+export type QuestionLinkRequest = components['schemas']['QuestionLinkRequest']
 
 export interface ExamResultsQuery {
   limit: number
@@ -240,16 +251,31 @@ export function replaceSubmissionImage(
   image: File,
   onProgress: (progress: UploadProgress) => void,
   signal: AbortSignal,
+  expectedImageRevision?: number,
 ): Promise<SubmissionDetail> {
   const form = new FormData()
   form.append('image', image)
+  const query = expectedImageRevision === undefined
+    ? ''
+    : `?expected_image_revision=${expectedImageRevision}`
   return uploadRequest(
     'PATCH',
-    `/submissions/${submissionId}/replace-image`,
+    `/submissions/${submissionId}/replace-image${query}`,
     form,
     onProgress,
     signal,
   )
+}
+
+export function approveSubmissionQuality(
+  submissionId: string,
+  payload: QualityOverrideRequest,
+): Promise<SubmissionSummary> {
+  return apiRequest(`/submissions/${submissionId}/quality-override`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
 }
 
 export function fetchSubmissions(
@@ -268,8 +294,16 @@ export function deleteSubmission(
   return apiRequest(`/submissions/${submissionId}`, { method: 'DELETE', signal })
 }
 
-export function gradeBatch(examId: string): Promise<GradeBatchResult> {
+export function gradeBatch(examId: string): Promise<GradingJob> {
   return apiRequest(`/exams/${examId}/grade-batch`, { method: 'POST' })
+}
+
+export function fetchGradingJob(
+  examId: string,
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<GradingJob> {
+  return apiRequest(`/exams/${examId}/grading-jobs/${jobId}`, { signal })
 }
 
 export function fetchReviewQueue(examId: string, signal?: AbortSignal): Promise<ReviewQueue> {
@@ -285,5 +319,17 @@ export function resolveAnswer(
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ decision }),
+  })
+}
+
+export function linkQuestionToRegion(
+  submissionId: string,
+  questionNumber: number,
+  payload: QuestionLinkRequest,
+): Promise<SubmissionDetail> {
+  return apiRequest(`/submissions/${submissionId}/question-links/${questionNumber}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   })
 }

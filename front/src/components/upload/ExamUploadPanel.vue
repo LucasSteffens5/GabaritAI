@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
+  approveSubmissionQuality,
   deleteSubmission,
+  fetchGradingJob,
   fetchReviewQueue,
   fetchSubmissions,
   gradeBatch,
@@ -11,11 +13,17 @@ import {
   resolveImageUrl,
   uploadBatch,
   type ApiClientError,
-  type GradeBatchResult,
+  type GradingJob,
   type ReviewQueue,
   type SubmissionSummary,
   type UploadProgress,
 } from '../../api/client'
+import {
+  qualityFailureGuidance,
+  qualityFailureLabel,
+  userFriendlyApiError,
+  userFriendlyApiMessage,
+} from '../../api/error-messages'
 
 interface PendingPhoto {
   id: number
@@ -37,11 +45,18 @@ const replacementErrors = ref<Record<string, string>>({})
 const isDragging = ref(false)
 const zoomedSubmission = ref<SubmissionSummary | null>(null)
 const deleteTarget = ref<SubmissionSummary | null>(null)
+const overrideTarget = ref<SubmissionSummary | null>(null)
+const overrideResponsible = ref('')
+const overrideJustification = ref('')
+const overrideError = ref('')
 const zoomDialog = ref<HTMLDialogElement | null>(null)
 const deleteDialog = ref<HTMLDialogElement | null>(null)
+const overrideDialog = ref<HTMLDialogElement | null>(null)
 const zoomTrigger = ref<HTMLButtonElement | null>(null)
 const deleteTrigger = ref<HTMLButtonElement | null>(null)
+const overrideTrigger = ref<HTMLButtonElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
+const gradingJobId = ref('')
 const listKey = computed(() => ['submissions', props.examId] as const)
 const queueKey = computed(() => ['review-queue', props.examId] as const)
 
@@ -59,22 +74,53 @@ const reviewQueue = useQuery<ReviewQueue, ApiClientError>({
   queryKey: queueKey,
   queryFn: ({ signal }) => fetchReviewQueue(props.examId, signal),
 })
-const approved = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'APPROVED'))
-const rejected = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'REJECTED'))
-const awaiting = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'PENDING'))
-const gradingMutation = useMutation<GradeBatchResult, ApiClientError>({
-  mutationFn: () => gradeBatch(props.examId),
-  onSuccess: async (result) => {
-    liveMessage.value = result.processed_count === 0
-      ? 'Não havia fotos aprovadas aguardando correção.'
-      : result.pending_question_count === 0
-        ? 'Correção concluída sem questões pendentes.'
-        : `Correção concluída. ${result.pending_question_count} questões aguardam revisão.`
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: listKey.value }),
-      queryClient.invalidateQueries({ queryKey: queueKey.value }),
-    ])
+const gradingJob = useQuery<GradingJob, ApiClientError>({
+  queryKey: computed(() => ['grading-job', props.examId, gradingJobId.value]),
+  queryFn: ({ signal }) => fetchGradingJob(props.examId, gradingJobId.value, signal),
+  enabled: computed(() => gradingJobId.value !== ''),
+  refetchInterval: (query) => {
+    const status = query.state.data?.status
+    return status === 'QUEUED' || status === 'RUNNING' ? 1_000 : false
   },
+})
+const approved = computed(() => allSubmissions.value.filter((item) =>
+  item.quality_gate_status === 'APPROVED' || item.quality_override_at !== null,
+))
+const rejected = computed(() => allSubmissions.value.filter((item) =>
+  item.quality_gate_status === 'REJECTED' && item.quality_override_at === null,
+))
+const awaiting = computed(() => allSubmissions.value.filter((item) => item.quality_gate_status === 'PENDING'))
+const gradingMutation = useMutation<GradingJob, ApiClientError>({
+  mutationFn: () => gradeBatch(props.examId),
+  onSuccess: (job) => {
+    gradingJobId.value = job.id
+    liveMessage.value = 'Correção enviada para processamento.'
+  },
+})
+const gradingPending = computed(() => {
+  if (gradingMutation.isPending.value) return true
+  const status = gradingJob.data.value?.status
+  return Boolean(gradingJobId.value && (status === undefined || status === 'QUEUED' || status === 'RUNNING'))
+})
+watch(gradingJob.data, async (job) => {
+  if (!job || job.status === 'QUEUED' || job.status === 'RUNNING') return
+  if (job.status === 'FAILED') {
+    liveMessage.value = userFriendlyApiMessage(
+      'GRADING_FAILED',
+      job.error_message,
+      'A correção automática falhou. Tente novamente.',
+    )
+    return
+  }
+  liveMessage.value = job.processed_count === 0
+    ? 'Não havia fotos aprovadas aguardando correção.'
+    : job.pending_question_count === 0
+      ? 'Correção concluída sem questões pendentes.'
+      : `Correção concluída. ${job.pending_question_count} questões aguardam revisão.`
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: listKey.value }),
+    queryClient.invalidateQueries({ queryKey: queueKey.value }),
+  ])
 })
 const uploadMutation = useMutation({
   mutationFn: ({ entries, signal }: { entries: PendingPhoto[]; signal: AbortSignal }) => uploadBatch(
@@ -85,7 +131,10 @@ const uploadMutation = useMutation({
   ),
   onSuccess: (result, variables) => {
     const savedIndexes = new Set(result.items.map((item) => item.index))
-    const errors = new Map(result.errors.map((item) => [item.index, item.message]))
+    const errors = new Map(result.errors.map((item) => [
+      item.index,
+      userFriendlyApiMessage(item.code, item.message, 'Não foi possível salvar esta foto.'),
+    ]))
     pendingPhotos.value = pendingPhotos.value.flatMap((photo) => {
       const index = variables.entries.findIndex((entry) => entry.id === photo.id)
       if (index < 0) return [photo]
@@ -117,6 +166,7 @@ const replaceMutation = useMutation({
     file,
     (value) => { progress.value = value },
     signal,
+    item.image_revision,
   ),
   onMutate: ({ item }) => {
     delete replacementErrors.value[item.id]
@@ -126,6 +176,7 @@ const replaceMutation = useMutation({
     delete replacementErrors.value[variables.item.id]
     liveMessage.value = 'Foto substituída.'
     void queryClient.invalidateQueries({ queryKey: listKey.value })
+    void queryClient.invalidateQueries({ queryKey: queueKey.value })
   },
   onError: (error: ApiClientError, variables) => {
     progress.value = null
@@ -146,18 +197,46 @@ const deleteMutation = useMutation({
     liveMessage.value = errorMessage(error)
   },
 })
+const overrideMutation = useMutation<SubmissionSummary, ApiClientError, SubmissionSummary>({
+  mutationFn: (item) => approveSubmissionQuality(item.id, {
+    responsible_name: overrideResponsible.value.trim(),
+    justification: overrideJustification.value.trim(),
+    expected_image_revision: item.image_revision,
+  }),
+  onSuccess: async () => {
+    overrideDialog.value?.close()
+    overrideError.value = ''
+    await queryClient.invalidateQueries({ queryKey: listKey.value })
+    await queryClient.invalidateQueries({ queryKey: queueKey.value })
+    liveMessage.value = 'Foto aprovada pelo professor. Ela está disponível para correção e ainda precisará de revisão humana.'
+  },
+  onError: (error) => {
+    overrideError.value = errorMessage(error)
+    if (error.kind === 'http' && error.status === 409) {
+      void queryClient.invalidateQueries({ queryKey: listKey.value })
+    }
+  },
+})
 
 function errorMessage(error: ApiClientError): string {
-  if (error.kind === 'http') return error.body?.message ?? 'Não foi possível concluir a operação.'
-  return error.message
+  return userFriendlyApiError(error, 'Não foi possível concluir a operação. Tente novamente.')
 }
 
 function gradeErrorMessage(): string {
+  const job = gradingJob.data.value
+  if (job?.status === 'FAILED') {
+    return userFriendlyApiMessage(
+      'GRADING_FAILED',
+      job.error_message,
+      'A correção automática falhou. Tente novamente.',
+    )
+  }
+  if (gradingJob.isError.value && gradingJob.error.value) {
+    return errorMessage(gradingJob.error.value)
+  }
   const error = gradingMutation.error.value
   if (!error) return ''
-  return error.kind === 'http'
-    ? error.body?.message ?? 'Não foi possível iniciar a correção.'
-    : error.message
+  return userFriendlyApiError(error, 'Não foi possível iniciar a correção. Tente novamente.')
 }
 
 function addFiles(files: FileList | readonly File[]) {
@@ -226,6 +305,34 @@ function setReplacement(item: SubmissionSummary, event: Event) {
   replaceMutation.mutate({ item, file, signal: new AbortController().signal })
 }
 
+function openQualityOverride(item: SubmissionSummary, event: Event) {
+  overrideTarget.value = item
+  overrideResponsible.value = ''
+  overrideJustification.value = ''
+  overrideError.value = ''
+  overrideTrigger.value = event.currentTarget as HTMLButtonElement
+  void nextTick(() => overrideDialog.value?.showModal())
+}
+
+function closeQualityOverride() {
+  overrideTarget.value = null
+  overrideError.value = ''
+  void nextTick(() => overrideTrigger.value?.focus())
+}
+
+function confirmQualityOverride() {
+  const item = overrideTarget.value
+  const responsibleName = overrideResponsible.value.trim()
+  const justification = overrideJustification.value.trim()
+  if (!item || overrideMutation.isPending.value) return
+  if (responsibleName.length < 2 || justification.length < 8) {
+    overrideError.value = 'Informe o nome do responsável e uma justificativa de pelo menos 8 caracteres.'
+    return
+  }
+  overrideError.value = ''
+  overrideMutation.mutate(item)
+}
+
 function openZoom(item: SubmissionSummary, event: Event) {
   zoomedSubmission.value = item
   zoomTrigger.value = event.currentTarget as HTMLButtonElement
@@ -256,26 +363,6 @@ function imageUrl(item: SubmissionSummary): string {
   const url = new URL(resolveImageUrl(item.image_url))
   url.searchParams.set('updated', item.updated_at ?? item.created_at ?? item.id)
   return url.toString()
-}
-
-function reasonLabel(reason: string): string {
-  const labels: Record<string, string> = {
-    BAD_ANGLE: 'Ângulo ruim',
-    TOO_DARK: 'Muito escura',
-    CROPPED: 'Cortada',
-    DAMAGED_OR_BLURRY: 'Danificada ou borrada',
-  }
-  return labels[reason] ?? reason
-}
-
-function reasonGuidance(reasons: string[]): string {
-  const guidance: Record<string, string> = {
-    BAD_ANGLE: 'Fotografe de cima, com o celular paralelo à folha.',
-    TOO_DARK: 'Ilumine a folha por igual e evite sombras sobre as respostas.',
-    CROPPED: 'Inclua a folha inteira, com os quatro cantos e uma margem visível.',
-    DAMAGED_OR_BLURRY: 'Estabilize o celular e foque a câmera na folha.',
-  }
-  return [...new Set(reasons.map((reason) => guidance[reason]).filter(Boolean))].join(' ')
 }
 
 onBeforeUnmount(() => {
@@ -425,19 +512,19 @@ onBeforeUnmount(() => {
     <button
       type="button"
       class="button-primary"
-      :disabled="gradingMutation.isPending.value"
+      :disabled="gradingPending"
       @click="gradingMutation.mutate()"
     >
-      {{ gradingMutation.isPending.value ? 'Corrigindo fotos…' : 'Corrigir fotos aprovadas' }}
+      {{ gradingPending ? (gradingJob.data.value?.status === 'QUEUED' ? 'Na fila de correção…' : 'Corrigindo fotos…') : 'Corrigir fotos aprovadas' }}
     </button>
     <p
-      v-if="gradingMutation.isPending.value"
+      v-if="gradingPending"
       role="status"
     >
-      Corrigindo fotos…
+      {{ gradingJob.data.value?.processed_count ?? 0 }} fotos processadas. A correção continua mesmo se esta tela for fechada.
     </p>
     <p
-      v-if="gradingMutation.isError.value"
+      v-if="gradingMutation.isError.value || gradingJob.isError.value || gradingJob.data.value?.status === 'FAILED'"
       role="alert"
       class="form-error"
     >
@@ -538,7 +625,50 @@ onBeforeUnmount(() => {
           {{ item.student_identifier }}
         </p>
         <p class="submission-status">
-          Pronta para correção
+          {{ item.quality_override_by ? 'Aprovada pelo professor' : 'Aprovada pela triagem' }}
+        </p>
+        <p
+          v-if="item.quality_override_reason"
+          class="muted-copy"
+        >
+          Justificativa: {{ item.quality_override_reason }}
+        </p>
+        <ul
+          v-if="item.quality_override_at"
+          class="quality-reasons"
+        >
+          <li
+            v-for="reason in item.quality_failure_reasons"
+            :key="reason"
+          >
+            Triagem: {{ qualityFailureLabel(reason) }}
+          </li>
+        </ul>
+        <p
+          v-if="!item.coverage_complete"
+          class="muted-copy"
+        >
+          A folha não contém todas as questões. Envie uma foto completa para substituir esta imagem.
+        </p>
+        <label
+          v-if="!item.coverage_complete"
+          class="button-secondary replacement-button"
+        >
+          Substituir foto completa
+          <input
+            type="file"
+            accept="image/jpeg,image/png"
+            :aria-label="`Substituir foto incompleta de ${item.student_identifier}`"
+            :disabled="replaceMutation.isPending.value"
+            @change="setReplacement(item, $event)"
+          >
+        </label>
+        <p
+          v-if="replacementErrors[item.id]"
+          role="alert"
+          class="form-error"
+        >
+          {{ replacementErrors[item.id] }}
         </p>
       </article>
     </div>
@@ -588,11 +718,11 @@ onBeforeUnmount(() => {
             v-for="reason in item.quality_failure_reasons"
             :key="reason"
           >
-            {{ reasonLabel(reason) }}
+            {{ qualityFailureLabel(reason) }}
           </li>
         </ul>
         <p class="muted-copy quality-guidance">
-          {{ reasonGuidance(item.quality_failure_reasons) }}
+          {{ qualityFailureGuidance(item.quality_failure_reasons) }}
         </p>
         <p
           v-if="replacementErrors[item.id]"
@@ -619,6 +749,14 @@ onBeforeUnmount(() => {
               @change="setReplacement(item, $event)"
             >
           </label>
+          <button
+            type="button"
+            class="button-primary"
+            :disabled="overrideMutation.isPending.value"
+            @click="openQualityOverride(item, $event)"
+          >
+            Aprovar mesmo assim
+          </button>
           <button
             type="button"
             class="text-button"
@@ -703,6 +841,18 @@ onBeforeUnmount(() => {
         ×
       </button>
     </div>
+    <ul
+      v-if="zoomedSubmission?.quality_failure_reasons.length"
+      class="quality-reasons"
+      :aria-label="`Motivos da triagem de ${zoomedSubmission.student_identifier}`"
+    >
+      <li
+        v-for="reason in zoomedSubmission.quality_failure_reasons"
+        :key="reason"
+      >
+        {{ qualityFailureLabel(reason) }}
+      </li>
+    </ul>
     <img
       v-if="zoomedSubmission"
       :src="imageUrl(zoomedSubmission)"
@@ -742,6 +892,77 @@ onBeforeUnmount(() => {
         @click="confirmDelete"
       >
         {{ deleteMutation.isPending.value ? 'Excluindo' : 'Confirmar exclusão' }}
+      </button>
+    </div>
+  </dialog>
+
+  <dialog
+    ref="overrideDialog"
+    class="confirm-dialog"
+    aria-labelledby="override-title"
+    @close="closeQualityOverride"
+  >
+    <h2 id="override-title">
+      Aprovar foto mesmo assim?
+    </h2>
+    <p>
+      A triagem recusou a foto de {{ overrideTarget?.student_identifier }}.
+      A aprovação autoriza o processamento, mas não publica uma nota.
+    </p>
+    <ul
+      v-if="overrideTarget?.quality_failure_reasons.length"
+      class="quality-reasons"
+    >
+      <li
+        v-for="reason in overrideTarget.quality_failure_reasons"
+        :key="reason"
+      >
+        {{ qualityFailureLabel(reason) }}
+      </li>
+    </ul>
+    <label class="form-field">
+      Responsável
+      <input
+        v-model="overrideResponsible"
+        type="text"
+        minlength="2"
+        maxlength="120"
+        autocomplete="name"
+        required
+      >
+    </label>
+    <label class="form-field">
+      Justificativa breve
+      <textarea
+        v-model="overrideJustification"
+        minlength="8"
+        maxlength="500"
+        rows="3"
+        required
+      />
+    </label>
+    <p
+      v-if="overrideError"
+      role="alert"
+      class="form-error"
+    >
+      {{ overrideError }}
+    </p>
+    <div class="dialog-actions">
+      <button
+        type="button"
+        class="button-secondary"
+        @click="overrideDialog?.close()"
+      >
+        Cancelar
+      </button>
+      <button
+        type="button"
+        class="button-primary"
+        :disabled="overrideMutation.isPending.value"
+        @click="confirmQualityOverride"
+      >
+        {{ overrideMutation.isPending.value ? 'Salvando' : 'Confirmar aprovação' }}
       </button>
     </div>
   </dialog>

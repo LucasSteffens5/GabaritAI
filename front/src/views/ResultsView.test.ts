@@ -38,6 +38,7 @@ const graded = {
 }
 
 const review = { ...graded, id: 'submission-2', student_identifier: 'Bruno', status: 'NEEDS_REVIEW', final_grade: null, correct_count: null, percentage: null }
+const rejected = { ...graded, id: 'submission-3', student_identifier: 'Camila', status: 'REJECTED', final_grade: null, correct_count: null, percentage: null }
 
 const detail = {
   ...graded,
@@ -48,7 +49,7 @@ const detail = {
   grading_status: 'GRADED',
   created_at: '2026-11-11T12:00:00Z',
   updated_at: '2026-11-11T12:00:00Z',
-  questions: [{ question_number: 1, read_option: 'A', manual_override: 'B', effective_option: 'B', correct_option: 'B', is_correct: true }],
+  questions: [{ question_number: 1, read_option: 'A', manual_override: 'B', effective_option: 'B', correct_option: 'B', is_correct: true, confidence: 0.95, uncertainty_reason: null, model_version: 'stage1:stage2' }],
 }
 
 function jsonResponse(value: unknown): Response {
@@ -94,9 +95,24 @@ describe('ResultsView', () => {
       if (url.pathname === '/api/v1/exams/exam-1') return jsonResponse(exam)
       if (url.pathname.endsWith('/results-summary')) return jsonResponse(summary)
       if (url.pathname.endsWith('/results')) {
-        return jsonResponse({ items: url.searchParams.get('status') ? [review] : [graded, review], total: url.searchParams.get('status') ? 1 : 2, limit: 20, offset: 0 })
+        return jsonResponse({ items: url.searchParams.get('status') ? [review] : [graded, review, rejected], total: url.searchParams.get('status') ? 1 : 3, limit: 20, offset: 0 })
       }
       if (url.pathname.endsWith('/detail')) {
+        if (url.pathname.includes('submission-3')) {
+          return jsonResponse({
+            ...detail,
+            id: 'submission-3',
+            student_identifier: 'Camila',
+            status: 'REJECTED',
+            quality_gate_status: 'REJECTED',
+            quality_failure_reasons: ['TOO_DARK', 'NEW_MACHINE_CODE'],
+            grading_status: 'PENDING_AI',
+            final_grade: null,
+            correct_count: null,
+            percentage: null,
+            questions: [],
+          })
+        }
         return jsonResponse(url.pathname.includes('submission-2') ? {
           ...detail,
           id: 'submission-2',
@@ -106,7 +122,7 @@ describe('ResultsView', () => {
           final_grade: null,
           correct_count: null,
           percentage: null,
-          questions: [{ question_number: 1, read_option: 'A', manual_override: null, effective_option: null, correct_option: 'B', is_correct: null }],
+          questions: [{ question_number: 1, read_option: null, manual_override: null, effective_option: null, correct_option: 'B', is_correct: null, confidence: null, uncertainty_reason: 'RuntimeError: response mark missing at /opt/models/stage2/best.pt', model_version: 'stage1:stage2' }],
         } : detail)
       }
       throw new Error(`Unexpected request ${url.pathname}`)
@@ -126,6 +142,9 @@ describe('ResultsView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Aguardando revisão')
     expect(wrapper.text()).toContain('Resposta considerada: Sem leitura')
+    expect(wrapper.text()).toContain('Não conseguimos confirmar a alternativa marcada. Confira a questão na foto e escolha a resposta.')
+    expect(wrapper.text()).not.toContain('RuntimeError')
+    expect(wrapper.text()).not.toContain('/opt/models')
     await wrapper.get('button.result-dialog-close').trigger('click')
     await flushPromises()
     await wrapper.get('select[aria-label="Filtrar por status"]').setValue('')
@@ -135,6 +154,14 @@ describe('ResultsView', () => {
     expect(wrapper.text()).toContain('Revisada manualmente')
     expect(wrapper.text()).toContain('Resposta considerada: B')
     expect(wrapper.text()).toContain('Gabarito: B')
+    expect(wrapper.text()).toContain('Pesos usados: stage1 · stage2')
+    await wrapper.get('button.result-dialog-close').trigger('click')
+    await flushPromises()
+    await wrapper.get('button[aria-label="Ver espelho de Camila"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Muito escura')
+    expect(wrapper.text()).toContain('Não foi possível avaliar a qualidade da foto')
+    expect(wrapper.text()).not.toContain('NEW_MACHINE_CODE')
     wrapper.unmount()
     queryClient.clear()
   })

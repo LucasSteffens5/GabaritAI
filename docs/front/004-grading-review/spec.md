@@ -1,10 +1,12 @@
-# Pipeline Stub de Correção e Revisão Manual de Incertezas
+# Histórico — Interface inicial de Correção e Revisão Manual
 
 - **ID:** FRONT-004
-- **Status:** em revisão
+- **Status:** substituída pela entrega concluída FRONT-006
 - **Responsável:** Front
 - **Última atualização:** 2026-11-11
 - **Relacionadas:** [FRONT-001](../001-foundation/spec.md) · [FRONT-002](../002-exam-management/spec.md) · [FRONT-003](../003-batch-upload-quality-gate/spec.md) · [BACKEND-004](../../backend/004-grading-review/spec.md)
+
+> Esta spec registra a primeira interface construída sobre o motor inicial. A tela atual de sugestões YOLO, acompanhamento do lote e fechamento da nota está descrita em [FRONT-006](../006-yolo-answer-review/spec.md).
 
 ## Objetivo
 

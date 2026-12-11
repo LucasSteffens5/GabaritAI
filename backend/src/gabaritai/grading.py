@@ -1,62 +1,35 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Protocol
-from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
 from gabaritai.models import Exam, ExamQuestion, Submission, SubmissionAnswer, utc_now
-from gabaritai.schemas import ApiError, GradingResult, ReviewQuestion, ReviewQueue, ReviewQueueItem
+from gabaritai.schemas import (
+    ApiError,
+    DetectedQuestionRegion,
+    GradingResult,
+    ReviewQuestion,
+    ReviewQueue,
+    ReviewQueueItem,
+)
 from gabaritai.services import begin_write
-
-UNCERTAINTY_THRESHOLD = 0.70
 
 
 @dataclass(frozen=True)
 class GradingQuestion:
     question_number: int
     options_count: int
-    answer_key: str
+    printed_number: int | None = None
 
 
 class IGradingEngine(Protocol):
     def grade(
-        self, submission_id: str, questions: Sequence[GradingQuestion]
+        self, image_key: str, questions: Sequence[GradingQuestion]
     ) -> list[GradingResult]: ...
-
-
-class StubGradingEngine:
-    def grade(
-        self, submission_id: str, questions: Sequence[GradingQuestion]
-    ) -> list[GradingResult]:
-        suffix = int(UUID(submission_id).hex[-2:], 16)
-        results: list[GradingResult] = []
-        for question in questions:
-            key = question.answer_key
-            if key is None:
-                raise ValueError("The published exam has an unanswered question.")
-            next_option = chr(ord("A") + (ord(key) - ord("A") + 1) % question.options_count)
-            case = (suffix + question.question_number) % 10
-            if case == 0:
-                option, confidence, reason = key, 0.45, "Dupla marcação detectada"
-            elif case == 1:
-                option, confidence, reason = next_option, 0.60, "Marcação muito fraca/rasura"
-            elif case == 2:
-                option, confidence, reason = next_option, 0.90, None
-            else:
-                option, confidence, reason = key, 0.95, None
-            results.append(
-                GradingResult(
-                    question_number=question.question_number,
-                    read_option=option,
-                    confidence=confidence,
-                    uncertainty_reason=reason,
-                )
-            )
-        return results
 
 
 @dataclass(frozen=True)
@@ -84,13 +57,34 @@ def _validate_results(
         if question is None or result.question_number in seen:
             raise ValueError("The grading engine returned an unknown or duplicate question.")
         seen.add(result.question_number)
-        if result.read_option not in _options(question.options_count):
+        if result.read_option is not None and result.read_option not in _options(
+            question.options_count
+        ):
             raise ValueError("The grading engine returned an invalid option.")
-        uncertain = result.confidence < UNCERTAINTY_THRESHOLD
-        if not 0 <= result.confidence <= 1:
+        if result.confidence is not None and not 0 <= result.confidence <= 1:
             raise ValueError("The grading engine returned an invalid confidence.")
-        if uncertain != bool(result.uncertainty_reason):
-            raise ValueError("Uncertainty reasons must match the confidence threshold.")
+        if result.is_uncertain != bool(result.uncertainty_reason):
+            raise ValueError("Uncertainty reasons must match the inference review status.")
+        if not result.question_located and (
+            result.read_option is not None or not result.is_uncertain
+        ):
+            raise ValueError("An unlocated question cannot carry an answer suggestion.")
+        if not result.model_version:
+            raise ValueError("The grading engine must identify the model weights used.")
+        if len({region.id for region in result.detected_question_regions}) != len(
+            result.detected_question_regions
+        ):
+            raise ValueError("The grading engine returned duplicate detected question regions.")
+        if any(
+            len(region.region) != 4
+            or any(not 0 <= coordinate <= 1 for coordinate in region.region)
+            or region.region[0] >= region.region[2]
+            or region.region[1] >= region.region[3]
+            for region in result.detected_question_regions
+        ):
+            raise ValueError("The grading engine returned an invalid question region.")
+        if not result.is_uncertain and (result.read_option is None or result.confidence is None):
+            raise ValueError("A confident result must include an option and a confidence score.")
 
 
 def _final_grade(is_correct: Sequence[bool | None], total_questions: int) -> Decimal:
@@ -105,8 +99,13 @@ def _pending_counts(session: Session, exam_id: str) -> tuple[int, int]:
         .join(SubmissionAnswer, SubmissionAnswer.submission_id == Submission.id)
         .where(
             Submission.exam_id == exam_id,
-            SubmissionAnswer.is_uncertain.is_(True),
-            SubmissionAnswer.manual_override.is_(None),
+            (
+                (
+                    SubmissionAnswer.is_uncertain.is_(True)
+                    & SubmissionAnswer.manual_override.is_(None)
+                )
+                | (Submission.coverage_complete.is_(False))
+            ),
         )
     ).all()
     return len({submission_id for submission_id, _ in pending}), len(pending)
@@ -116,9 +115,13 @@ class GradingEngineService:
     def __init__(self, engine: IGradingEngine):
         self.engine = engine
 
-    def grade_batch(self, session: Session, exam_id: str) -> GradeBatchCounts:
+    def grade_batch(
+        self,
+        session: Session,
+        exam_id: str,
+        on_progress: Callable[[int, int, int], None] | None = None,
+    ) -> GradeBatchCounts:
         try:
-            begin_write(session)
             exam = session.scalar(
                 select(Exam).where(Exam.id == exam_id).options(selectinload(Exam.questions))
             )
@@ -133,17 +136,19 @@ class GradingEngineService:
                 GradingQuestion(
                     question_number=question.question_number,
                     options_count=question.options_count,
-                    answer_key=question.answer_key,
+                    printed_number=question.printed_number,
                 )
                 for question in questions
-                if question.answer_key is not None
             ]
             submissions = list(
-                session.scalars(
-                    select(Submission)
+                session.execute(
+                    select(Submission.id, Submission.image_key, Submission.image_revision)
                     .where(
                         Submission.exam_id == exam_id,
-                        Submission.quality_gate_status == "APPROVED",
+                        or_(
+                            Submission.quality_gate_status == "APPROVED",
+                            Submission.quality_override_at.is_not(None),
+                        ),
                         Submission.grading_status == "PENDING_AI",
                     )
                     .order_by(Submission.created_at, Submission.id)
@@ -151,45 +156,70 @@ class GradingEngineService:
             )
             graded_count = 0
             needs_review_count = 0
+            processed_count = 0
             for submission in submissions:
-                results = self.engine.grade(submission.id, grading_questions)
+                submission_id, image_key, image_revision = submission
+                results = self.engine.grade(image_key, grading_questions)
                 _validate_results(results, grading_questions)
                 result_by_number = {result.question_number: result for result in results}
+                begin_write(session)
+                current_submission = session.scalar(
+                    select(Submission).where(
+                        Submission.id == submission_id,
+                        or_(
+                            Submission.quality_gate_status == "APPROVED",
+                            Submission.quality_override_at.is_not(None),
+                        ),
+                        Submission.grading_status == "PENDING_AI",
+                        Submission.image_revision == image_revision,
+                    )
+                )
+                if current_submission is None:
+                    session.rollback()
+                    continue
                 for question in questions:
                     result = result_by_number[question.question_number]
-                    uncertain = result.confidence < UNCERTAINTY_THRESHOLD
+                    uncertain = True
                     session.add(
                         SubmissionAnswer(
-                            submission_id=submission.id,
+                            submission_id=current_submission.id,
                             question_number=question.question_number,
                             read_option=result.read_option,
                             confidence=result.confidence,
+                            model_version=result.model_version,
+                            ocr_model_version=result.ocr_model_version,
+                            suggestion_source=result.suggestion_source,
+                            ocr_was_run=result.ocr_was_run,
+                            question_located=result.question_located,
+                            detected_printed_number=result.detected_printed_number,
+                            question_region=result.question_region,
+                            question_region_id=result.question_region_id,
                             is_uncertain=uncertain,
-                            uncertainty_reason=result.uncertainty_reason if uncertain else None,
-                            is_correct=(
-                                None if uncertain else result.read_option == question.answer_key
+                            uncertainty_reason=(
+                                result.uncertainty_reason
+                                or "Confirme a sugestão na foto antes de publicar a nota."
                             ),
+                            is_correct=None,
                         )
                     )
-                uncertain_answers = any(
-                    result.confidence < UNCERTAINTY_THRESHOLD for result in results
+                current_submission.coverage_complete = all(
+                    result.question_located for result in results
                 )
-                if uncertain_answers:
-                    submission.grading_status = "NEEDS_REVIEW"
-                    submission.final_grade = None
-                    needs_review_count += 1
-                else:
-                    submission.grading_status = "GRADED"
-                    submission.final_grade = _final_grade(
-                        [
-                            result_by_number[q.question_number].read_option == q.answer_key
-                            for q in questions
-                        ],
-                        exam.total_questions,
-                    )
-                    graded_count += 1
-                submission.updated_at = utc_now()
-            session.commit()
+                current_submission.detected_question_regions = (
+                    [region.model_dump() for region in results[0].detected_question_regions]
+                    if results
+                    else []
+                )
+                # Inference produces proposals only; a teacher must confirm every answer before
+                # a grade is official.
+                current_submission.grading_status = "NEEDS_REVIEW"
+                current_submission.final_grade = None
+                needs_review_count += 1
+                current_submission.updated_at = utc_now()
+                session.commit()
+                processed_count += 1
+                if on_progress is not None:
+                    on_progress(processed_count, graded_count, needs_review_count)
         except ApiError:
             session.rollback()
             raise
@@ -205,7 +235,7 @@ class GradingEngineService:
                 503, "DEPENDENCY_UNAVAILABLE", "Não foi possível consultar a fila de revisão."
             ) from error
         return GradeBatchCounts(
-            len(submissions),
+            processed_count,
             graded_count,
             needs_review_count,
             pending_submission_count,
@@ -227,8 +257,13 @@ class GradingEngineService:
                 )
                 .where(
                     Submission.exam_id == exam_id,
-                    SubmissionAnswer.is_uncertain.is_(True),
-                    SubmissionAnswer.manual_override.is_(None),
+                    (
+                        (
+                            SubmissionAnswer.is_uncertain.is_(True)
+                            & SubmissionAnswer.manual_override.is_(None)
+                        )
+                        | (Submission.coverage_complete.is_(False))
+                    ),
                 )
             ).all()
         except ApiError:
@@ -250,19 +285,35 @@ class GradingEngineService:
         )
         items = []
         for submission, answers in ordered_groups:
-            answers.sort(key=lambda item: (item[0].confidence or 0, item[0].question_number))
+            answers.sort(key=lambda item: item[1].printed_number)
             items.append(
                 ReviewQueueItem(
                     submission_id=submission.id,
                     student_identifier=submission.student_identifier,
                     image_url=f"/api/v1/submissions/{submission.id}/image",
+                    image_revision=submission.image_revision,
+                    coverage_complete=submission.coverage_complete,
+                    question_regions=submission.detected_question_regions,
+                    missing_printed_numbers=[
+                        question.printed_number
+                        for answer, question in answers
+                        if not answer.question_located
+                    ],
                     questions=[
                         ReviewQuestion(
                             question_number=answer.question_number,
+                            printed_number=question.printed_number,
+                            detected_printed_number=answer.detected_printed_number,
+                            question_located=answer.question_located,
+                            question_region=answer.question_region,
+                            question_region_id=answer.question_region_id,
                             valid_options=_options(question.options_count),
                             read_option=answer.read_option,
                             confidence=answer.confidence,
                             uncertainty_reason=answer.uncertainty_reason or "",
+                            ocr_model_version=answer.ocr_model_version,
+                            suggestion_source=answer.suggestion_source,
+                            ocr_was_run=answer.ocr_was_run,
                         )
                         for answer, question in answers
                     ],
@@ -273,6 +324,122 @@ class GradingEngineService:
             pending_question_count=sum(len(item.questions) for item in items),
             items=items,
         )
+
+    def link_question_to_region(
+        self,
+        session: Session,
+        submission_id: str,
+        question_number: int,
+        *,
+        region_id: str,
+        expected_image_revision: int,
+    ) -> Submission:
+        try:
+            begin_write(session)
+            submission = session.scalar(
+                select(Submission)
+                .where(Submission.id == submission_id)
+                .options(selectinload(Submission.answers))
+            )
+            if submission is None:
+                raise ApiError(404, "NOT_FOUND", "Envio não encontrado.")
+            if submission.image_revision != expected_image_revision:
+                raise ApiError(
+                    409,
+                    "STATE_CONFLICT",
+                    "A foto mudou. Atualize a fila antes de vincular a questão.",
+                )
+            if submission.grading_status != "NEEDS_REVIEW" or not submission.answers:
+                raise ApiError(
+                    409,
+                    "STATE_CONFLICT",
+                    "A questão ainda não está disponível para revisão.",
+                )
+
+            answer_by_number = {answer.question_number: answer for answer in submission.answers}
+            target = answer_by_number.get(question_number)
+            if target is None:
+                raise ApiError(404, "NOT_FOUND", "Questão não encontrada neste envio.")
+            if not target.is_uncertain or target.manual_override is not None:
+                raise ApiError(
+                    409, "STATE_CONFLICT", "Somente um vínculo pendente pode ser corrigido."
+                )
+
+            region = next(
+                (
+                    item
+                    for item in submission.detected_question_regions
+                    if item.get("id") == region_id
+                ),
+                None,
+            )
+            if region is None:
+                raise ApiError(
+                    422, "VALIDATION_ERROR", "A região escolhida não pertence a esta foto."
+                )
+            detected_region = DetectedQuestionRegion.model_validate(region)
+            region_owner = next(
+                (
+                    answer
+                    for answer in submission.answers
+                    if answer.question_region_id == region_id
+                    and answer.question_number != question_number
+                ),
+                None,
+            )
+            if region_owner is not None and region_owner.manual_override is not None:
+                raise ApiError(
+                    409,
+                    "STATE_CONFLICT",
+                    "A questão vinculada à região já foi confirmada pelo professor.",
+                )
+            if target.question_region_id == region_id:
+                session.commit()
+                return submission
+
+            if region_owner is not None:
+                region_owner.question_located = False
+                region_owner.detected_printed_number = None
+                region_owner.question_region = None
+                region_owner.question_region_id = None
+                region_owner.read_option = None
+                region_owner.confidence = None
+                region_owner.suggestion_source = None
+                region_owner.is_uncertain = True
+                region_owner.uncertainty_reason = (
+                    "A região foi vinculada a outra questão. Confira a foto e selecione a resposta."
+                )
+                region_owner.is_correct = None
+
+            target.question_located = True
+            target.detected_printed_number = detected_region.detected_printed_number
+            target.question_region = detected_region.region
+            target.question_region_id = region_id
+            target.read_option = None
+            target.confidence = None
+            target.suggestion_source = None
+            target.is_uncertain = True
+            target.uncertainty_reason = (
+                "Região vinculada manualmente. Confira a foto e selecione a resposta."
+            )
+            target.is_correct = None
+            submission.coverage_complete = all(
+                answer.question_located for answer in submission.answers
+            )
+            submission.final_grade = None
+            submission.grading_status = "NEEDS_REVIEW"
+            submission.updated_at = utc_now()
+            session.commit()
+            session.refresh(submission)
+            return submission
+        except ApiError:
+            session.rollback()
+            raise
+        except Exception as error:
+            session.rollback()
+            raise ApiError(
+                503, "DEPENDENCY_UNAVAILABLE", "Não foi possível vincular a questão à região."
+            ) from error
 
     def resolve(
         self, session: Session, submission_id: str, question_number: int, decision: str
@@ -305,6 +472,13 @@ class GradingEngineService:
             valid = _options(question.options_count)
             if decision not in valid and decision not in {"BLANK", "ANNULLED"}:
                 raise ApiError(422, "VALIDATION_ERROR", "A decisão não é uma opção desta questão.")
+            if not submission.coverage_complete or not answer.question_located:
+                raise ApiError(
+                    409,
+                    "STATE_CONFLICT",
+                    "A folha está incompleta. Envie uma foto que mostre todas as questões "
+                    "antes de revisar.",
+                )
             if answer.manual_override is not None:
                 if answer.manual_override != decision:
                     raise ApiError(409, "STATE_CONFLICT", "A resposta já foi decidida.")

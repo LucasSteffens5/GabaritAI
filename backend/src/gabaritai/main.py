@@ -1,4 +1,6 @@
 import logging
+import urllib.error
+import urllib.request
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -17,7 +19,8 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from gabaritai.config import Settings, get_settings
 from gabaritai.database import SessionLocal, engine, get_session
-from gabaritai.grading import GradingEngineService, StubGradingEngine
+from gabaritai.grading import GradingEngineService
+from gabaritai.grading_jobs import enqueue_grading_job, get_grading_job
 from gabaritai.models import Exam, Submission
 from gabaritai.results import list_results, results_summary, submission_result_detail
 from gabaritai.schemas import (
@@ -32,7 +35,9 @@ from gabaritai.schemas import (
     ExamPage,
     ExamResultsPage,
     ExamResultsSummary,
-    GradeBatchResult,
+    GradingJobRead,
+    QualityOverrideRequest,
+    QuestionLinkRequest,
     QuestionsReplace,
     ResolveAnswer,
     ResultStatus,
@@ -62,6 +67,7 @@ from gabaritai.upload_limits import (
     MULTIPART_MARGIN_BYTES,
     BatchBodyLimitMiddleware,
 )
+from gabaritai.yolo_reader import YoloGradingEngine
 
 
 @asynccontextmanager
@@ -188,8 +194,15 @@ def ready() -> dict[str, str]:
         with SessionLocal() as session:
             session.execute(text("SELECT 1"))
         storage.check()
+        with urllib.request.urlopen(
+            f"{settings.inference_url.rstrip('/')}/healthz", timeout=5
+        ) as response:
+            if response.status != 200:
+                raise OSError("inference is unavailable")
     except Exception as error:
-        raise ApiError(503, "DEPENDENCY_UNAVAILABLE", "Banco ou storage indisponível.") from error
+        raise ApiError(
+            503, "DEPENDENCY_UNAVAILABLE", "Banco, storage ou inferência indisponível."
+        ) from error
     return {"status": "ready"}
 
 
@@ -199,7 +212,7 @@ def exam_detail(exam: Exam) -> ExamDetail:
 
 
 def get_grading_service() -> GradingEngineService:
-    return GradingEngineService(StubGradingEngine())
+    return GradingEngineService(YoloGradingEngine(settings.inference_url, storage))
 
 
 @app.post("/api/v1/exams", response_model=ExamDetail, status_code=201)
@@ -331,6 +344,11 @@ def submission_summary(item: Submission) -> SubmissionSummary:
         image_url=f"/api/v1/submissions/{item.id}/image",
         quality_gate_status=item.quality_gate_status,
         quality_failure_reasons=item.quality_failure_reasons,
+        quality_override_reason=item.quality_override_reason,
+        quality_override_by=item.quality_override_by,
+        quality_override_at=item.quality_override_at,
+        image_revision=item.image_revision,
+        coverage_complete=item.coverage_complete,
         grading_status=item.grading_status,
         final_grade=item.final_grade,
         created_at=item.created_at,
@@ -433,6 +451,7 @@ async def submission_batch(
 async def submission_replace_image(
     submission_id: UUID,
     request: Request,
+    expected_image_revision: int | None = Query(default=None, ge=1),
     session: Session = Depends(get_session),
     uploads: SubmissionUploadService = Depends(get_submission_upload_service),
 ) -> SubmissionDetail:
@@ -452,10 +471,32 @@ async def submission_replace_image(
             session,
             str(submission_id),
             SubmissionImage(image.file, image.content_type, image.filename),
+            expected_image_revision,
         )
     finally:
         await form.close()
     return SubmissionDetail(**submission_summary(item).model_dump(), answers=[])
+
+
+@app.post(
+    "/api/v1/submissions/{submission_id}/quality-override",
+    response_model=SubmissionSummary,
+    responses=ERROR_RESPONSES,
+)
+def submission_quality_override(
+    submission_id: UUID,
+    payload: QualityOverrideRequest,
+    session: Session = Depends(get_session),
+    uploads: SubmissionUploadService = Depends(get_submission_upload_service),
+) -> SubmissionSummary:
+    item = uploads.approve_quality_override(
+        session,
+        str(submission_id),
+        expected_image_revision=payload.expected_image_revision,
+        responsible_name=payload.responsible_name,
+        justification=payload.justification,
+    )
+    return submission_summary(item)
 
 
 @app.delete("/api/v1/submissions/{submission_id}", status_code=204)
@@ -498,6 +539,11 @@ def submission_by_id(
         image_url=f"/api/v1/submissions/{item.id}/image",
         quality_gate_status=item.quality_gate_status,
         quality_failure_reasons=item.quality_failure_reasons,
+        quality_override_reason=item.quality_override_reason,
+        quality_override_by=item.quality_override_by,
+        quality_override_at=item.quality_override_at,
+        image_revision=item.image_revision,
+        coverage_complete=item.coverage_complete,
         grading_status=item.grading_status,
         final_grade=item.final_grade,
         created_at=item.created_at,
@@ -516,14 +562,19 @@ def submission_result_by_id(
     return submission_result_detail(session, str(submission_id))
 
 
-@app.post("/api/v1/exams/{exam_id}/grade-batch", response_model=GradeBatchResult)
+@app.post("/api/v1/exams/{exam_id}/grade-batch", response_model=GradingJobRead, status_code=202)
 def grade_batch(
     exam_id: UUID,
     session: Session = Depends(get_session),
-    grading: GradingEngineService = Depends(get_grading_service),
-) -> GradeBatchResult:
-    counts = grading.grade_batch(session, str(exam_id))
-    return GradeBatchResult(**counts.__dict__)
+) -> GradingJobRead:
+    return GradingJobRead.model_validate(enqueue_grading_job(session, str(exam_id)))
+
+
+@app.get("/api/v1/exams/{exam_id}/grading-jobs/{job_id}", response_model=GradingJobRead)
+def grading_job_status(
+    exam_id: UUID, job_id: UUID, session: Session = Depends(get_session)
+) -> GradingJobRead:
+    return GradingJobRead.model_validate(get_grading_job(session, str(exam_id), str(job_id)))
 
 
 @app.get("/api/v1/exams/{exam_id}/review-queue", response_model=ReviewQueue)
@@ -533,6 +584,28 @@ def review_queue(
     grading: GradingEngineService = Depends(get_grading_service),
 ) -> ReviewQueue:
     return grading.review_queue(session, str(exam_id))
+
+
+@app.patch(
+    "/api/v1/submissions/{submission_id}/question-links/{question_number}",
+    response_model=SubmissionDetail,
+    responses=ERROR_RESPONSES,
+)
+def question_link(
+    submission_id: UUID,
+    payload: QuestionLinkRequest,
+    question_number: int = Path(ge=1),
+    session: Session = Depends(get_session),
+    grading: GradingEngineService = Depends(get_grading_service),
+) -> SubmissionDetail:
+    item = grading.link_question_to_region(
+        session,
+        str(submission_id),
+        question_number,
+        region_id=payload.region_id,
+        expected_image_revision=payload.expected_image_revision,
+    )
+    return SubmissionDetail(**submission_summary(item).model_dump(), answers=item.answers)
 
 
 @app.patch(

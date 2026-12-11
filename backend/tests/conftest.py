@@ -1,4 +1,4 @@
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from io import BytesIO
 from pathlib import Path
 
@@ -9,9 +9,38 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import gabaritai.main as main
 from gabaritai.database import Base, get_session, register_sqlite_casefold
-from gabaritai.main import app
+from gabaritai.grading import GradingEngineService, GradingQuestion
+from gabaritai.schemas import GradingResult
 from gabaritai.services import LocalImageStorage
+from gabaritai.worker import claim_next_job, process_job
+
+
+class FixedTestAnswerReader:
+    def grade(self, image_key: str, questions: list[GradingQuestion]) -> list[GradingResult]:
+        del image_key
+        return [
+            GradingResult(
+                question_number=question.question_number,
+                read_option="B",
+                confidence=0.6,
+                is_uncertain=True,
+                uncertainty_reason="Confirme a sugestão na foto.",
+                model_version="test-checkpoints",
+                suggestion_source="yolo_boxes",
+                ocr_was_run=True,
+            )
+            for question in questions
+        ]
+
+
+@pytest.fixture(autouse=True)
+def fixed_test_answer_reader() -> Generator[None, None, None]:
+    main.app.dependency_overrides[main.get_grading_service] = lambda: GradingEngineService(
+        FixedTestAnswerReader()
+    )
+    yield
 
 
 @pytest.fixture
@@ -40,11 +69,23 @@ def client(
         with testing_sessions() as session:
             yield session
 
-    app.dependency_overrides[get_session] = override_session
+    main.app.dependency_overrides[get_session] = override_session
     monkeypatch.setattr("gabaritai.main.storage", LocalImageStorage(tmp_path / "images"))
-    with TestClient(app, raise_server_exceptions=False) as test_client:
+    with TestClient(main.app, raise_server_exceptions=False) as test_client:
         yield test_client
-    app.dependency_overrides.clear()
+    main.app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def process_grading_jobs(
+    client: TestClient, testing_sessions: sessionmaker[Session]
+) -> Generator[Callable[[], None], None, None]:
+    def process_queued_jobs() -> None:
+        while (job := claim_next_job(testing_sessions)) is not None:
+            grading = client.app.dependency_overrides[main.get_grading_service]()
+            process_job(*job, grading, sessions=testing_sessions)
+
+    yield process_queued_jobs
 
 
 @pytest.fixture

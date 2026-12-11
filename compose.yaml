@@ -15,16 +15,63 @@ services:
       MAX_UPLOAD_BYTES: 10485760
       MAX_IMAGE_PIXELS: 25000000
       QUALITY_GATE_MAX_CONCURRENCY: ${QUALITY_GATE_MAX_CONCURRENCY:-1}
+      INFERENCE_URL: http://inference:8090
     volumes:
       - ./backend:/workspace
       - backend-data:/data
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
     healthcheck:
-      test: ["CMD", "uv", "run", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      test: ["CMD", "uv", "run", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready')"]
       interval: 10s
       timeout: 3s
       retries: 5
+    depends_on:
+      inference:
+        condition: service_healthy
+
+  inference:
+    build:
+      context: .
+      dockerfile: mlops/inference/Dockerfile
+    working_dir: /opt/gabaritai
+    command: ["python", "-m", "uvicorn", "gabaritai_ml.inference_server:app", "--host", "0.0.0.0", "--port", "8090"]
+    environment:
+      YOLO_STAGE1_WEIGHTS: /models/stage1/weights/best.pt
+      YOLO_STAGE2_WEIGHTS: /models/stage2/weights/best.pt
+      OCR_MODEL_DIR: /opt/models/latin-pp-ocrv5-mobile-rec
+      YOLO_DEVICE: ${YOLO_DEVICE:-auto}
+      AUTO_ANSWER_SUGGESTIONS_ENABLED: ${AUTO_ANSWER_SUGGESTIONS_ENABLED:-false}
+    volumes:
+      - type: bind
+        source: ${YOLO_WEIGHTS_DIR:-D:/datasets/dataset_v0/auditoria/v1/experiments/yolo26m-dataset-v1-20261207/yolo26m-dataset-v1-20261207}
+        target: /models
+        read_only: true
+      - type: volume
+        source: inference-cache
+        target: /runs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz')"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+
+  grading-worker:
+    build:
+      context: ./backend
+    working_dir: /workspace
+    command: ["uv", "run", "python", "-m", "gabaritai.worker"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: sqlite:////data/gabaritai.db
+      STORAGE_ROOT: /data/uploads
+      INFERENCE_URL: http://inference:8090
+    volumes:
+      - ./backend:/workspace
+      - backend-data:/data
+    depends_on:
+      inference:
+        condition: service_healthy
 
   front:
     build:
@@ -80,12 +127,41 @@ services:
     volumes:
       - ./front:/workspace
       - front-node-modules:/workspace/node_modules
+      - ./artifacts/local-regression:/regression:ro
       - ./artifacts/playwright:/workspace/artifacts
     depends_on:
       backend:
         condition: service_healthy
       front-e2e:
         condition: service_healthy
+
+  inference-tests:
+    build:
+      context: .
+      dockerfile: mlops/inference/Dockerfile.tests
+    profiles: ["test"]
+    working_dir: /opt/gabaritai
+    command: ["python", "-m", "pytest", "-q", "/opt/gabaritai/tests"]
+    environment:
+      YOLO_STAGE1_WEIGHTS: /models/stage1/weights/best.pt
+      YOLO_STAGE2_WEIGHTS: /models/stage2/weights/best.pt
+      OCR_MODEL_DIR: /opt/models/latin-pp-ocrv5-mobile-rec
+      YOLO_DEVICE: cpu
+      GABARITAI_REAL_REGRESSION_IMAGE: /regression/reference.png
+      GABARITAI_HOLDOUT_DIR: /evaluation/stage2
+    volumes:
+      - type: bind
+        source: ${YOLO_WEIGHTS_DIR:-D:/datasets/dataset_v0/auditoria/v1/experiments/yolo26m-dataset-v1-20261207/yolo26m-dataset-v1-20261207}
+        target: /models
+        read_only: true
+      - type: bind
+        source: ./artifacts/local-regression
+        target: /regression
+        read_only: true
+      - type: bind
+        source: ${YOLO_WEIGHTS_DIR:-D:/datasets/dataset_v0/auditoria/v1/experiments/yolo26m-dataset-v1-20261207/yolo26m-dataset-v1-20261207}/prepared/stage2
+        target: /evaluation/stage2
+        read_only: true
 
   lighthouse:
     image: mcr.microsoft.com/playwright:v1.65.0-noble
@@ -136,3 +212,4 @@ services:
 volumes:
   backend-data:
   front-node-modules:
+  inference-cache:

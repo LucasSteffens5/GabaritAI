@@ -6,15 +6,18 @@ import {
   fetchExam,
   fetchExams,
   fetchReviewQueue,
+  linkQuestionToRegion,
   resolveAnswer,
   resolveImageUrl,
   type ApiClientError,
   type ExamDetail,
   type ExamPage,
   type ManualDecision,
+  type DetectedQuestionRegion,
   type ReviewQueue,
   type SubmissionDetail,
 } from '../api/client'
+import { detectionFailureMessage, userFriendlyApiError } from '../api/error-messages'
 
 const route = useRoute()
 const router = useRouter()
@@ -69,6 +72,16 @@ const selectedExamUnavailable = computed(() => exam.error.value?.kind === 'http'
 const imageStyle = computed(() => ({
   transform: `translate(${panX.value}px, ${panY.value}px) scale(${scale.value})`,
 }))
+const canResolveCurrentQuestion = computed(() => Boolean(
+  currentGroup.value?.coverage_complete && currentQuestion.value?.question_located,
+))
+const canCorrectQuestionLink = computed(() => Boolean(
+  currentGroup.value
+  && currentQuestion.value
+  && (!currentQuestion.value.question_located
+    || currentQuestion.value.detected_printed_number !== currentQuestion.value.printed_number)
+  && (currentGroup.value.question_regions?.length ?? 0) > 0,
+))
 
 watch(examId, () => {
   selectedSubmissionId.value = ''
@@ -160,9 +173,53 @@ const resolveMutation = useMutation<SubmissionDetail, ApiClientError, {
       retryDecision.value = null
       return
     }
-    saveError.value = error.kind === 'http'
-      ? error.body?.message ?? 'Não foi possível salvar a decisão.'
-      : error.message
+    saveError.value = userFriendlyApiError(error, 'Não foi possível salvar a resposta. Confira os dados e tente novamente.')
+  },
+})
+
+const linkMutation = useMutation<SubmissionDetail, ApiClientError, {
+  targetExamId: string
+  submissionId: string
+  questionNumber: number
+  region: DetectedQuestionRegion
+  imageRevision: number
+}>({
+  mutationFn: ({ submissionId, questionNumber, region, imageRevision }) =>
+    linkQuestionToRegion(submissionId, questionNumber, {
+      region_id: region.id,
+      expected_image_revision: imageRevision,
+    }),
+  onMutate: () => {
+    saveError.value = ''
+  },
+  onSuccess: async (_, variables) => {
+    if (examId.value !== variables.targetExamId) return
+    try {
+      const latest = await fetchReviewQueue(variables.targetExamId)
+      queryClient.setQueryData(queueKey.value, latest)
+      selectedSubmissionId.value = variables.submissionId
+      selectedQuestionNumber.value = variables.questionNumber
+      liveMessage.value = 'Região vinculada. Confira a marca e confirme a resposta.'
+      refreshFailed.value = false
+    } catch {
+      refreshFailed.value = true
+      liveMessage.value = 'Região vinculada. Atualize a fila para continuar.'
+    }
+  },
+  onError: async (error, variables) => {
+    if (examId.value !== variables.targetExamId) return
+    saveError.value = userFriendlyApiError(
+      error,
+      'Não foi possível vincular a questão. Atualize a fila e tente novamente.',
+    )
+    if (error.kind === 'http' && error.status === 409) {
+      try {
+        const latest = await fetchReviewQueue(variables.targetExamId)
+        queryClient.setQueryData(queueKey.value, latest)
+      } catch {
+        refreshFailed.value = true
+      }
+    }
   },
 })
 
@@ -173,7 +230,7 @@ function selectExam(event: Event) {
 
 function chooseDecision(decision: ManualDecision) {
   if (!currentGroup.value || !currentQuestion.value || !imageLoaded.value
-    || resolveMutation.isPending.value) return
+    || resolveMutation.isPending.value || linkMutation.isPending.value) return
   resolveMutation.mutate({
     targetExamId: examId.value,
     submissionId: currentGroup.value.submission_id,
@@ -182,14 +239,30 @@ function chooseDecision(decision: ManualDecision) {
   })
 }
 
+function chooseQuestionRegion(region: DetectedQuestionRegion) {
+  if (!currentGroup.value || !currentQuestion.value || !imageLoaded.value
+    || linkMutation.isPending.value) return
+  linkMutation.mutate({
+    targetExamId: examId.value,
+    submissionId: currentGroup.value.submission_id,
+    questionNumber: currentQuestion.value.question_number,
+    region,
+    imageRevision: currentGroup.value.image_revision,
+  })
+}
+
 function retrySave() {
   if (retryDecision.value) chooseDecision(retryDecision.value)
 }
 
 function imageErrorMessage(error: ApiClientError | null): string {
-  if (!error) return 'Não foi possível carregar a prova.'
-  if (error.kind === 'http') return error.body?.message ?? 'Não foi possível carregar a prova.'
-  return error.message
+  return userFriendlyApiError(error, 'Não foi possível carregar a prova. Tente novamente.')
+}
+
+function ocrLabel(version: string): string {
+  return version.toLowerCase().includes('ocrv5')
+    ? 'PaddleOCR v5 (CPU)'
+    : 'Leitor OCR executado na CPU'
 }
 
 function setScale(nextScale: number) {
@@ -200,6 +273,27 @@ function setScale(nextScale: number) {
   } else {
     constrainPan()
   }
+}
+
+function jumpToQuestionRegion() {
+  const bounds = currentQuestion.value?.question_region
+  if (bounds) jumpToBounds(bounds)
+}
+
+function jumpToCandidateRegion(region: DetectedQuestionRegion) {
+  jumpToBounds(region.region)
+}
+
+function jumpToBounds(bounds: number[]) {
+  const element = viewport.value
+  const image = reviewImage.value
+  if (!bounds || bounds.length !== 4 || !element || !image || !imageLoaded.value) return
+  setScale(2.5)
+  const centerX = ((bounds[0] + bounds[2]) / 2) * image.clientWidth
+  const centerY = ((bounds[1] + bounds[3]) / 2) * image.clientHeight
+  panX.value = (image.clientWidth / 2 - centerX) * scale.value
+  panY.value = (image.clientHeight / 2 - centerY) * scale.value
+  constrainPan()
 }
 
 function constrainPan() {
@@ -433,11 +527,20 @@ function retryImage() {
           <button
             type="button"
             class="button-secondary"
-            aria-label="Restaurar enquadramento"
+            aria-label="Ajustar foto inteira"
             :disabled="scale === 1"
             @click="setScale(1)"
           >
-            Restaurar
+            Ajustar foto inteira
+          </button>
+          <button
+            v-if="currentQuestion.question_region"
+            type="button"
+            class="button-secondary"
+            :disabled="!imageLoaded"
+            @click="jumpToQuestionRegion"
+          >
+            Ir para questão na foto
           </button>
         </div>
         <div
@@ -499,22 +602,123 @@ function retryImage() {
         >
           Questão {{ currentQuestion.question_number }}
         </h2>
+        <p class="printed-question-number">
+          Número impresso: {{ currentQuestion.printed_number }}
+        </p>
+        <div
+          v-if="!currentGroup.coverage_complete"
+          class="review-detection-state is-failed"
+          role="alert"
+        >
+          <strong>Esta folha não mostra todas as questões.</strong>
+          <p>
+            Questões não localizadas:
+            {{ currentGroup.missing_printed_numbers?.join(', ') || 'numeração pendente' }}.
+            Substitua a foto completa na área de envio antes de confirmar respostas.
+          </p>
+        </div>
+        <p
+          v-else-if="!currentQuestion.question_located"
+          class="review-detection-state is-failed"
+          role="alert"
+        >
+          Não encontramos a região desta questão na foto. Substitua a imagem ou confira o enquadramento.
+        </p>
+        <section
+          v-if="canCorrectQuestionLink"
+          class="question-region-linker"
+          aria-labelledby="question-region-link-heading"
+        >
+          <h3 id="question-region-link-heading">
+            Confira a região desta questão
+          </h3>
+          <p>
+            Selecione a área que corresponde ao número impresso {{ currentQuestion.printed_number }}.
+          </p>
+          <ul>
+            <li
+              v-for="(region, index) in currentGroup.question_regions"
+              :key="region.id"
+            >
+              <span>
+                Região {{ index + 1 }} ·
+                {{ region.detected_printed_number === null ? 'número não identificado' : `número lido ${region.detected_printed_number}` }}
+              </span>
+              <div class="question-region-actions">
+                <button
+                  type="button"
+                  class="button-secondary"
+                  :disabled="!imageLoaded"
+                  @click="jumpToCandidateRegion(region)"
+                >
+                  Ver região na foto
+                </button>
+                <button
+                  type="button"
+                  class="button-primary"
+                  :disabled="!imageLoaded || linkMutation.isPending.value"
+                  @click="chooseQuestionRegion(region)"
+                >
+                  Vincular à questão {{ currentQuestion.printed_number }}
+                </button>
+              </div>
+            </li>
+          </ul>
+        </section>
+        <div
+          class="review-detection-state"
+          :class="currentQuestion.read_option === null ? 'is-failed' : 'has-suggestion'"
+          role="status"
+          aria-live="polite"
+        >
+          <strong>{{ currentQuestion.read_option === null ? 'Detecção automática falhou' : 'Sugestão automática pendente de confirmação' }}</strong>
+          <p v-if="currentQuestion.read_option === null">
+            Nenhuma alternativa foi identificada com segurança. Confira a foto e selecione a resposta.
+          </p>
+          <p v-else>
+            O sistema sugeriu {{ currentQuestion.read_option }}. Confira a marcação na foto antes de confirmar.
+          </p>
+        </div>
         <dl class="review-hypothesis">
-          <div><dt>Hipótese do sistema</dt><dd>{{ currentQuestion.read_option }}</dd></div>
-          <div><dt>Confiança</dt><dd>{{ Math.round((currentQuestion.confidence ?? 0) * 100) }}%</dd></div>
-          <div><dt>Motivo</dt><dd>{{ currentQuestion.uncertainty_reason }}</dd></div>
+          <div><dt>Sugestão do sistema</dt><dd>{{ currentQuestion.read_option ?? 'Sem sugestão' }}</dd></div>
+          <div><dt>Confiança</dt><dd>{{ currentQuestion.confidence === null ? 'Não calculada' : `${Math.round(currentQuestion.confidence * 100)}%` }}</dd></div>
+          <div>
+            <dt>Origem da leitura</dt>
+            <dd>{{ currentQuestion.suggestion_source === 'yolo_boxes' ? 'Detecção YOLO' : currentQuestion.suggestion_source === 'image_analysis' ? 'Análise da imagem' : currentQuestion.ocr_was_run === null || currentQuestion.ocr_was_run === undefined ? 'Não registrada (leitura histórica)' : 'Detecção não concluída' }}</dd>
+          </div>
+          <div>
+            <dt>OCR executado</dt>
+            <dd>{{ currentQuestion.ocr_was_run === true ? 'OCR executado' : currentQuestion.ocr_was_run === false ? 'OCR não executado' : 'Informação indisponível' }}</dd>
+          </div>
+          <div v-if="currentQuestion.ocr_was_run === true && currentQuestion.ocr_model_version">
+            <dt>Leitor OCR</dt>
+            <dd :title="currentQuestion.ocr_model_version">
+              {{ ocrLabel(currentQuestion.ocr_model_version) }}
+            </dd>
+          </div>
+          <div v-if="currentQuestion.read_option === null">
+            <dt>Motivo da falha</dt>
+            <dd>
+              {{ detectionFailureMessage(currentQuestion.uncertainty_reason) }}
+            </dd>
+          </div>
         </dl>
-        <p>Escolha a resposta final para esta questão.</p>
+        <p v-if="canResolveCurrentQuestion">
+          Escolha a resposta final para esta questão.
+        </p>
+        <p v-else>
+          Envie uma foto completa para liberar a revisão das respostas.
+        </p>
         <div
           class="decision-options"
-          :aria-busy="resolveMutation.isPending.value"
+          :aria-busy="resolveMutation.isPending.value || linkMutation.isPending.value"
         >
           <button
             v-for="option in currentQuestion.valid_options"
             :key="option"
             type="button"
             class="button-secondary decision-option"
-            :disabled="resolveMutation.isPending.value || !imageLoaded"
+            :disabled="resolveMutation.isPending.value || linkMutation.isPending.value || !imageLoaded || !canResolveCurrentQuestion"
             @click="chooseDecision(option as ManualDecision)"
           >
             {{ option }}
@@ -522,7 +726,7 @@ function retryImage() {
           <button
             type="button"
             class="button-secondary"
-            :disabled="resolveMutation.isPending.value || !imageLoaded"
+            :disabled="resolveMutation.isPending.value || linkMutation.isPending.value || !imageLoaded || !canResolveCurrentQuestion"
             @click="chooseDecision('BLANK')"
           >
             Em branco
@@ -530,17 +734,17 @@ function retryImage() {
           <button
             type="button"
             class="button-secondary"
-            :disabled="resolveMutation.isPending.value || !imageLoaded"
+            :disabled="resolveMutation.isPending.value || linkMutation.isPending.value || !imageLoaded || !canResolveCurrentQuestion"
             @click="chooseDecision('ANNULLED')"
           >
             Anulada
           </button>
         </div>
         <p
-          v-if="resolveMutation.isPending.value"
+          v-if="resolveMutation.isPending.value || linkMutation.isPending.value"
           role="status"
         >
-          Salvando decisão…
+          {{ linkMutation.isPending.value ? 'Vinculando região…' : 'Salvando decisão…' }}
         </p>
         <div
           v-if="saveError"
@@ -551,7 +755,7 @@ function retryImage() {
           <button
             type="button"
             class="button-secondary"
-            :disabled="resolveMutation.isPending.value"
+            :disabled="resolveMutation.isPending.value || linkMutation.isPending.value"
             @click="retrySave"
           >
             Tentar novamente

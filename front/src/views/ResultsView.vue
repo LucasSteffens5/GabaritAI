@@ -18,6 +18,12 @@ import {
   type ResultStatus,
   type SubmissionResultDetail,
 } from '../api/client'
+import {
+  detectionFailureMessage,
+  qualityFailureGuidance,
+  qualityFailureLabel,
+  userFriendlyApiError,
+} from '../api/error-messages'
 
 const route = useRoute()
 const router = useRouter()
@@ -127,9 +133,7 @@ function statusLabel(status: ResultStatus): string {
 }
 
 function errorMessage(error: ApiClientError | null, fallback: string): string {
-  if (!error) return fallback
-  if (error.kind === 'http') return error.body?.message ?? fallback
-  return error.message
+  return userFriendlyApiError(error, fallback)
 }
 
 async function openDetail(submissionId: string, event: MouseEvent) {
@@ -172,8 +176,12 @@ function optionLabel(option: string | null): string {
 function questionStatus(question: ResultQuestion): string {
   if (question.is_correct === true) return 'Acerto'
   if (question.is_correct === false) return 'Erro'
-  if (question.read_option !== null && question.manual_override === null) return 'Aguardando revisão'
+  if (question.manual_override === null) return 'Aguardando revisão'
   return 'Sem leitura'
+}
+
+function modelVersionLabel(modelVersion: string): string {
+  return modelVersion.split(':').map((digest) => digest.slice(0, 12)).join(' · ')
 }
 
 function retrySummary() {
@@ -619,9 +627,15 @@ function retryResults() {
           v-for="reason in detailData.quality_failure_reasons"
           :key="reason"
         >
-          {{ reason }}
+          {{ qualityFailureLabel(reason) }}
         </li>
       </ul>
+      <p
+        v-if="detailData.quality_gate_status === 'REJECTED'"
+        class="muted-copy quality-guidance"
+      >
+        {{ qualityFailureGuidance(detailData.quality_failure_reasons) }}
+      </p>
       <div class="result-detail-layout">
         <section
           class="result-photo-panel"
@@ -667,6 +681,21 @@ function retryResults() {
             <p><strong>Resposta lida:</strong> {{ optionLabel(question.read_option) }}</p>
             <p><strong>Resposta considerada:</strong> {{ optionLabel(question.effective_option) }}</p>
             <p><strong>Gabarito:</strong> {{ question.correct_option ?? '—' }}</p>
+            <p v-if="question.uncertainty_reason">
+              <strong>Motivo da revisão:</strong> {{ detectionFailureMessage(question.uncertainty_reason) }}
+            </p>
+            <p
+              v-if="question.model_version"
+              :title="question.model_version"
+            >
+              <strong>Pesos usados:</strong> {{ modelVersionLabel(question.model_version) }}
+            </p>
+            <p
+              v-if="question.ocr_model_version"
+              :title="question.ocr_model_version"
+            >
+              <strong>OCR usado:</strong> {{ question.ocr_model_version }}
+            </p>
             <span
               v-if="question.manual_override !== null"
               class="manual-review-badge"
