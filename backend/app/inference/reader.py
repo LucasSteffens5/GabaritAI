@@ -9,10 +9,10 @@ from PIL import Image, ImageOps
 from app.domain.reading import assess_question
 
 CLASS_NAMES = {
-    1: "option_marked",
-    2: "option_unmarked",
-    3: "question_block",
-    4: "question_number",
+    0: "option_marked",
+    1: "option_unmarked",
+    2: "question_block",
+    3: "question_number",
 }
 
 
@@ -44,12 +44,12 @@ class RfDetrReader:
                 raise RuntimeError(self._error)
             try:
                 import torch
-                from rfdetr import RFDETRSmall
+                from rfdetr import RFDETRMedium
 
                 torch.set_num_threads(max(1, int(__import__("os").environ.get("OMP_NUM_THREADS", "2"))))
-                self._model = RFDETRSmall(
+                self._model = RFDETRMedium(
                     num_classes=4,
-                    resolution=704,
+                    resolution=576,
                     dec_layers=4,
                     pretrain_weights=str(self.weights_path),
                     device="cpu",

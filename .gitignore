@@ -39,3 +39,4 @@ venv/
 
 # Node.js
 node_modules/
+/weights-selected/
