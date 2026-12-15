@@ -7,7 +7,7 @@ O GabaritAI foi desenvolvido com o auxílio de ferramentas de inteligência arti
 ## Abrir o aplicativo
 
 1. Instale e inicie o Docker Desktop no modo Linux.
-2. Confirme que o arquivo `weights-selected/weights.pt` está nesta pasta.
+2. Confirme que o arquivo `weights-selected/weights-selected.pt` está nesta pasta.
 3. No PowerShell, abra esta pasta e execute:
 
    ```powershell

@@ -16,7 +16,12 @@ services:
       TESSDATA_PREFIX: /usr/share/tesseract-ocr/5/tessdata
     volumes:
       - gabaritai_data:/data
-      - ./weights-selected/weights.pt:/weights/weights.pt:ro
+      - type: bind
+        source: ./weights-selected/weights-selected.pt
+        target: /weights/weights.pt
+        read_only: true
+        bind:
+          create_host_path: false
     restart: unless-stopped
 
 volumes:

@@ -2,7 +2,7 @@
 
 ## Peso inicial
 
-O arquivo `weights-selected/weights.pt` é montado em `/weights/weights.pt`, somente para leitura. O código de treino em `mlops/train.py` declara a ordem das quatro classes e o checkpoint tem 133.723.439 bytes. O arquivo não tem nomes de classe preenchidos nos metadados observados.
+O arquivo `weights-selected/weights-selected.pt` é montado em `/weights/weights.pt`, somente para leitura. O código de treino em `mlops/train.py` declara a ordem das quatro classes e o checkpoint tem 133.723.439 bytes. O arquivo não tem nomes de classe preenchidos nos metadados observados.
 
 | ID retornado pelo detector | Nome da classe | Uso |
 |---:|---|---|
