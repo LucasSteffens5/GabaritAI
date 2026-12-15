@@ -31,4 +31,4 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 WORKDIR /workspace
 COPY train.py /workspace/train.py
 
-CMD ["python", "train.py", "--mode", "validate", "--epochs", "10"]
+CMD ["python", "train.py", "--mode", "train", "--epochs", "100"]

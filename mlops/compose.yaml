@@ -20,7 +20,7 @@ services:
       - ./:/workspace
       - ${GABARITAI_DATASET_DIR:-../../base-v4-roboflow}:/datasets/base-v4-roboflow:ro
       - model_cache:/root/.cache
-    command: ["python", "train.py", "--mode", "validate", "--epochs", "10"]
+    command: ["python", "train.py", "--mode", "train", "--epochs", "100"]
 
 volumes:
   model_cache:

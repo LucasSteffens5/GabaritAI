@@ -24,7 +24,7 @@ from typing import Any
 CLASSES = ["option_marked", "option_unmarked", "question_block", "question_number"]
 DEFAULT_DATASET = Path(os.environ.get("DATASET_DIR", "/datasets/base-v4-roboflow"))
 RUNS_ROOT = Path(os.environ.get("RUNS_DIR", "/workspace/runs"))
-MAX_TRAIN_EPOCHS = 10
+MAX_TRAIN_EPOCHS = 100
 EARLY_STOP_PATIENCE = 15
 EARLY_STOP_DELTA = 0.0005
 MAX_QUERIES = 300
@@ -53,17 +53,15 @@ TRIALS = [
 ]
 
 CUSTOM_AUGMENTATIONS = {
-    # Roboflow UI: brightness ±15%, exposure ±10%, saturation ±25%, camera gain σ=0.05;
-    # each transform is sampled independently for 13% of training images.
+    # Valores e probabilidades da receita recebida; transformações independentes.
     "RandomBrightnessContrast": {"brightness_limit": 0.15, "contrast_limit": 0.0, "p": 0.13},
     "RandomGamma": {"gamma_limit": (90, 110), "p": 0.13},
     "ColorJitter": {"brightness": 0.0, "contrast": 0.0, "saturation": 0.25, "hue": 0.0, "p": 0.13},
     "GaussNoise": {"std_range": (0.05, 0.05), "mean_range": (0.0, 0.0), "p": 0.13},
 }
 
-ROBOFLOW_VISIBLE_SETTINGS = {
-    "epochs_requested_in_ui": 100,
-    "epochs_this_validation": MAX_TRAIN_EPOCHS,
+REFERENCE_RECIPE_SETTINGS = {
+    "epochs_requested": MAX_TRAIN_EPOCHS,
     "lr": 1e-4,
     "lr_encoder": 1.5e-4,
     "early_stopping": True,
@@ -307,6 +305,20 @@ def environment_report() -> dict[str, Any]:
     }
 
 
+def medium_model_preflight() -> dict[str, Any]:
+    import importlib
+    package = importlib.import_module("rfdetr")
+    config_module = importlib.import_module("rfdetr.config")
+    detector_class = getattr(package, "RFDETRMedium")
+    config_class = getattr(config_module, "RFDETRMediumConfig")
+    config = config_class(num_classes=len(CLASSES), resolution=576, gradient_checkpointing=True)
+    return {
+        "detector_class": detector_class.__name__, "config_class": config_class.__name__,
+        "num_classes": len(CLASSES), "resolution": getattr(config, "resolution", 576),
+        "gradient_checkpointing": True,
+    }
+
+
 def latest_run(requested: Path | None = None) -> Path:
     if requested:
         if not requested.is_dir():
@@ -410,10 +422,44 @@ def save_history_csv(run_dir: Path) -> None:
         writer.writerows(rows)
 
 
+def save_live_validation_plot(trial_dir: Path, model_size: str,
+                              epoch_rows: list[dict[str, float | None]]) -> None:
+    """Atualiza um gráfico simples para acompanhar o treino enquanto ele roda."""
+    if not epoch_rows:
+        return
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    plot_dir = trial_dir.parent.parent / "plots"
+    plot_dir.mkdir(parents=True, exist_ok=True)
+    fig, ax = plt.subplots(figsize=(9, 5))
+    for metric, label in (("map_50_95", "mAP@50:95"), ("ema_map_50_95", "mAP@50:95 EMA")):
+        points = [(row["epoch"], row[metric]) for row in epoch_rows if row.get(metric) is not None]
+        if points:
+            ax.plot([item[0] for item in points], [item[1] for item in points], marker=".", label=label)
+    model_label = {"small": "Small", "medium": "Medium", "nano": "Nano"}.get(model_size, model_size)
+    ax.set_title(f"GabaritAI · RF-DETR {model_label} · mAP por época")
+    ax.set_xlabel("Época")
+    ax.set_ylabel("mAP@50:95 validação")
+    ax.set_ylim(0, 1)
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(plot_dir / "04_validation_map_live.png", dpi=170)
+    plt.close(fig)
+
+
 def class_model_config(trial: Trial, gradient_checkpointing: bool = True) -> Any:
     import importlib
     package = importlib.import_module("rfdetr")
-    class_name = "RFDETRSmall" if trial.model_size == "small" else "RFDETRNano"
+    model_classes = {
+        "small": ("RFDETRSmall", "RFDETRSmallConfig"),
+        "medium": ("RFDETRMedium", "RFDETRMediumConfig"),
+        "nano": ("RFDETRNano", "RFDETRNanoConfig"),
+    }
+    if trial.model_size not in model_classes:
+        raise ValueError(f"Arquitetura RF-DETR não suportada: {trial.model_size}")
+    class_name, config_name = model_classes[trial.model_size]
     detector_cls = getattr(package, class_name)
     try:
         detector = detector_cls(
@@ -426,10 +472,10 @@ def class_model_config(trial: Trial, gradient_checkpointing: bool = True) -> Any
     if model_config is None:
         # Keep this fallback aligned with the public low-level training API.
         config_module = importlib.import_module("rfdetr.config")
-        config_class = getattr(config_module, "RFDETRSmallConfig" if trial.model_size == "small" else "RFDETRNanoConfig")
+        config_class = getattr(config_module, config_name)
         model_config = config_class(num_classes=len(CLASSES), resolution=trial.resolution,
                                     gradient_checkpointing=gradient_checkpointing)
-    # Roboflow's UI calls this value "maximum detections (queries)".
+    # A receita define 300 consultas máximas por imagem.
     updates = {"num_queries": MAX_QUERIES, "num_select": MAX_QUERIES}
     if hasattr(model_config, "model_copy"):
         model_config = model_config.model_copy(update=updates)
@@ -471,7 +517,7 @@ def training_config(trial: Trial, dataset_dir: Path, output_dir: Path, epochs: i
     required_ui_fields = {"cls_loss_coef"}
     missing = required_ui_fields.difference(signature.parameters)
     if missing:
-        raise RuntimeError(f"RF-DETR instalado não expõe os parâmetros visíveis na configuração Roboflow: {sorted(missing)}")
+        raise RuntimeError(f"RF-DETR instalado não expõe os parâmetros da receita: {sorted(missing)}")
     from rfdetr.models._defaults import MODEL_DEFAULTS
     expected_model_defaults = {
         "bbox_loss_coef": 5.0, "giou_loss_coef": 2.0,
@@ -480,7 +526,7 @@ def training_config(trial: Trial, dataset_dir: Path, output_dir: Path, epochs: i
     actual_model_defaults = {key: getattr(MODEL_DEFAULTS, key, None) for key in expected_model_defaults}
     if actual_model_defaults != expected_model_defaults:
         raise RuntimeError(
-            "Os pesos de loss/matcher padrão do RF-DETR não coincidem com a captura Roboflow: "
+            "Os pesos de loss/matcher padrão do RF-DETR não coincidem com a receita configurada: "
             f"esperado={expected_model_defaults}, instalado={actual_model_defaults}"
         )
     from rfdetr.datasets.transforms import AlbumentationsWrapper
@@ -511,6 +557,7 @@ def fit_trial(trial: Trial, dataset_dir: Path, trial_dir: Path, *, stop_after: i
             def __init__(self) -> None:
                 self.epoch_start = 0.0
                 self.resource_rows: list[dict[str, Any]] = []
+                self.validation_rows: list[dict[str, float | None]] = []
 
             def on_train_epoch_start(self, trainer: Any, module: Any) -> None:
                 self.epoch_start = time.monotonic()
@@ -525,6 +572,21 @@ def fit_trial(trial: Trial, dataset_dir: Path, trial_dir: Path, *, stop_after: i
                     "gpu_memory_peak_mib": round(peak, 1) if peak is not None else None,
                     "batch_size": batch_size,
                 })
+                values = getattr(trainer, "callback_metrics", {})
+                def metric(*keys: str) -> float | None:
+                    for key in keys:
+                        value = number(values.get(key))
+                        if value is not None:
+                            return value
+                    return None
+                self.validation_rows.append({
+                    "epoch": int(trainer.current_epoch) + 1,
+                    "map_50_95": metric("val/mAP_50_95"),
+                    "ema_map_50_95": metric("val/ema_mAP_50_95"),
+                })
+                write_json(trial_dir / "resources.json", self.resource_rows)
+                write_json(trial_dir / "live_validation_metrics.json", self.validation_rows)
+                save_live_validation_plot(trial_dir, trial.model_size, self.validation_rows)
                 if stop_after and trainer.current_epoch + 1 >= stop_after:
                     trainer.should_stop = True
                 if deadline and time.monotonic() >= deadline:
@@ -537,7 +599,12 @@ def fit_trial(trial: Trial, dataset_dir: Path, trial_dir: Path, *, stop_after: i
             write_json(trial_dir / "effective_config.json", {
                 "trial": asdict(trial),
                 "max_epochs": MAX_TRAIN_EPOCHS,
-                "roboflow_visible_settings": ROBOFLOW_VISIBLE_SETTINGS,
+                "input_preprocessing": {
+                    "resolution": trial.resolution,
+                    "resize": "stretch",
+                    "auto_orient": "aplicado pela versão v4 exportada",
+                },
+                "reference_recipe_settings": REFERENCE_RECIPE_SETTINGS,
                 "train_config": config.model_dump(mode="json") if hasattr(config, "model_dump") else str(config),
                 "model_config": model_config.model_dump(mode="json") if hasattr(model_config, "model_dump") else str(model_config),
                 "rfdetr_model_defaults": asdict(__import__("rfdetr.models._defaults", fromlist=["MODEL_DEFAULTS"]).MODEL_DEFAULTS),
@@ -558,17 +625,25 @@ def fit_trial(trial: Trial, dataset_dir: Path, trial_dir: Path, *, stop_after: i
             if torch.cuda.is_available():
                 torch.cuda.synchronize()
             results = trial_metrics(trial_dir)
+            observed_epochs = [
+                int(number(row.get("epoch"))) + 1
+                for row in metric_rows(trial_dir)
+                if number(row.get("epoch")) is not None
+            ]
+            completed_epochs = max(observed_epochs, default=min(
+                MAX_TRAIN_EPOCHS, int(getattr(trainer, "current_epoch", -1)) + 1
+            ))
             results.update({
                 "trial": asdict(trial), "batch_size": batch_size,
                 "effective_batch_size": batch_size * max(1, 8 // batch_size),
                 "checkpoint_best": str(trial_dir / "checkpoint_best_total.pth"),
                 "checkpoint_latest": str(latest_full_checkpoint(trial_dir) or ""),
                 "stopped_by_budget": bool(deadline and time.monotonic() >= deadline),
-                "completed_epochs": int(getattr(trainer, "current_epoch", -1)) + 1,
+                "completed_epochs": completed_epochs,
                 "early_stopping_triggered": bool(
                     getattr(trainer, "should_stop", False)
                     and stop_after is None
-                    and int(getattr(trainer, "current_epoch", -1)) + 1 < MAX_TRAIN_EPOCHS
+                    and completed_epochs < MAX_TRAIN_EPOCHS
                 ),
             })
             del trainer, module, datamodule, model_config, config
@@ -954,6 +1029,10 @@ def save_visual_samples(dataset: Path, run_dir: Path) -> None:
             plt.close(fig)
 
 
+def branded_title(title: str) -> str:
+    return f"GabaritAI · {title}"
+
+
 def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, Any] | None,
                    test_metrics: dict[str, Any] | None, threshold_curve: list[dict[str, Any]] | None,
                    val_records: list[dict[str, Any]] | None, test_records: list[dict[str, Any]] | None,
@@ -968,14 +1047,14 @@ def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, 
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
     for split, values in audit["splits"].items():
         axes[0].plot(CLASSES, [values["class_counts"].get(name, 0) for name in CLASSES], marker="o", label=split)
-    axes[0].set_title("Anotações por classe")
+    axes[0].set_title(branded_title("Anotações por classe"))
     axes[0].tick_params(axis="x", rotation=30)
     axes[0].legend()
     for split, values in audit["splits"].items():
         hist = values.get("objects_per_image_histogram", {})
         if hist:
             axes[1].bar([f"{split}:{key}" for key in hist], list(hist.values()), alpha=.6, label=split)
-    axes[1].set_title("Imagens por quantidade de objetos")
+    axes[1].set_title(branded_title("Imagens por quantidade de objetos"))
     axes[1].tick_params(axis="x", rotation=90, labelsize=6)
     fig.tight_layout()
     fig.savefig(plots / "01_dataset_distribution.png", dpi=170)
@@ -985,7 +1064,7 @@ def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, 
     for split, values in audit["splits"].items():
         medians = values.get("bbox_sqrt_area_median_original_px", {})
         ax.plot(CLASSES, [medians.get(name) for name in CLASSES], marker="o", label=split)
-    ax.set_title("Mediana da raiz da área das caixas (pixels originais)")
+    ax.set_title(branded_title("Mediana da raiz da área das caixas (pixels originais)"))
     ax.set_ylabel("Pixels")
     ax.tick_params(axis="x", rotation=25)
     ax.legend()
@@ -1010,8 +1089,9 @@ def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, 
             for key in metric_keys:
                 points = [(epoch, number(row.get(key))) for epoch, row in selected if number(row.get(key)) is not None]
                 if points:
-                    ax.plot([point[0] for point in points], [point[1] for point in points], marker=".", label=f"{trial_name} · {key}")
-        ax.set_title(title)
+                    clean_name = trial_name.replace("roboflow", "gabaritai").replace("Roboflow", "GabaritAI")
+                    ax.plot([point[0] for point in points], [point[1] for point in points], marker=".", label=f"{clean_name} · {key}")
+        ax.set_title(branded_title(title))
         ax.set_xlabel("Época")
         ax.set_ylabel(ylabel)
         ax.legend(fontsize=7)
@@ -1025,7 +1105,7 @@ def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, 
         fig, ax = plt.subplots(figsize=(8, 5))
         ax.bar(list(ap), list(ap.values()), color="#3569b0")
         ax.set_ylim(0, 1)
-        ax.set_title("AP@50:95 COCO por classe — validação")
+        ax.set_title(branded_title("AP@50:95 COCO por classe — validação"))
         ax.tick_params(axis="x", rotation=25)
         fig.tight_layout()
         fig.savefig(plots / "05_map_per_class.png", dpi=170)
@@ -1042,7 +1122,7 @@ def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, 
             recall = [value / max(1, total) for value in tp]
             precision = [t / max(1e-12, t + f) for t, f in zip(tp, fp)]
             ax.plot(recall, precision, label=name)
-        ax.set_title("Curva precisão-recall — IoU 0,50")
+        ax.set_title(branded_title("Curva precisão-recall — IoU 0,50"))
         ax.set_xlabel("Recall")
         ax.set_ylabel("Precisão")
         ax.legend(fontsize=8)
@@ -1053,7 +1133,7 @@ def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, 
     if threshold_curve:
         fig, ax = plt.subplots(figsize=(8, 5))
         ax.plot([row["threshold"] for row in threshold_curve], [row["macro_f1"] for row in threshold_curve], marker="o")
-        ax.set_title("F1 macro por limiar de confiança — validação")
+        ax.set_title(branded_title("F1 macro por limiar de confiança — validação"))
         ax.set_xlabel("Limiar")
         ax.set_ylabel("F1 macro")
         ax.set_ylim(0, 1)
@@ -1075,7 +1155,7 @@ def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, 
             ax.set_yticks(range(len(names)), names)
             ax.set_xlabel("Previsto")
             ax.set_ylabel("Real")
-            ax.set_title(f"Matriz de confusão — {prefix}{' normalizada' if is_normalized else ''}")
+            ax.set_title(branded_title(f"Matriz de confusão — {prefix}{' normalizada' if is_normalized else ''}"))
             for y in range(len(names)):
                 for x in range(len(names)):
                     ax.text(x, y, f"{values[y, x]:.2f}" if is_normalized else str(int(values[y, x]),),
@@ -1095,7 +1175,7 @@ def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, 
                 resources.append((trial_dir.name, row))
     if resources:
         fig, ax1 = plt.subplots(figsize=(9, 5))
-        labels = [f"{name}:{row['epoch']}" for name, row in resources]
+        labels = [f"{name.replace('roboflow', 'gabaritai').replace('Roboflow', 'GabaritAI')}:{row['epoch']}" for name, row in resources]
         times = [row["seconds"] for _, row in resources]
         memories = [row.get("gpu_memory_peak_mib") or 0 for _, row in resources]
         ax1.bar(labels, times, alpha=.6, label="segundos/época")
@@ -1104,19 +1184,19 @@ def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, 
         ax2 = ax1.twinx()
         ax2.plot(labels, memories, color="#d97706", marker=".", label="VRAM MiB")
         ax2.set_ylabel("MiB")
-        ax1.set_title("Tempo por época e pico de VRAM")
+        ax1.set_title(branded_title("Tempo por época e pico de VRAM"))
         fig.tight_layout()
         fig.savefig(plots / "11_gpu_memory.png", dpi=170)
         plt.close(fig)
 
     if leaderboard:
         fig, ax = plt.subplots(figsize=(9, 5))
-        names = [item.get("name", f"trial {i+1}") for i, item in enumerate(leaderboard)]
+        names = [str(item.get("name", f"trial {i+1}")).replace("roboflow", "gabaritai").replace("Roboflow", "GabaritAI") for i, item in enumerate(leaderboard)]
         values = [item.get("best_map_50_95") or 0 for item in leaderboard]
         ax.bar(names, values, color="#3569b0")
         ax.set_ylabel("mAP@50:95 validação")
         ax.set_ylim(0, 1)
-        ax.set_title("Comparação de configurações")
+        ax.set_title(branded_title("Comparação de configurações"))
         ax.tick_params(axis="x", rotation=25)
         fig.tight_layout()
         fig.savefig(plots / "12_trials_comparison.png", dpi=170)
@@ -1127,7 +1207,7 @@ def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, 
         fig, ax = plt.subplots(figsize=(10, 6))
         labels = [Path(case["file_name"]).name[:22] for case in cases]
         ax.barh(list(reversed(labels)), [case["fp"] + case["fn"] for case in reversed(cases)], color="#d97706")
-        ax.set_title("20 imagens mais difíceis — validação")
+        ax.set_title(branded_title("20 imagens mais difíceis — validação"))
         ax.set_xlabel("Falsos positivos + falsos negativos")
         fig.tight_layout()
         fig.savefig(plots / "13_error_analysis.png", dpi=170)
@@ -1145,7 +1225,7 @@ def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, 
             ax.bar(["Validação"], [val_map or 0], color="#3569b0")
     ax.set_ylim(0, 1)
     ax.set_ylabel("mAP@50:95 COCO")
-    ax.set_title("Resumo de desempenho COCO por split")
+    ax.set_title(branded_title("Resumo de desempenho COCO por split"))
     fig.tight_layout()
     fig.savefig(plots / "14_training_summary.png", dpi=170)
     plt.close(fig)
@@ -1166,7 +1246,7 @@ def generate_plots(run_dir: Path, audit: dict[str, Any], val_metrics: dict[str, 
         ax.set_xticks(positions, ["Pequenos", "Médios", "Grandes"])
         ax.set_ylim(0, 1)
         ax.set_ylabel("AP COCO")
-        ax.set_title("AP por tamanho do objeto")
+        ax.set_title(branded_title("AP por tamanho do objeto"))
         fig.tight_layout()
         fig.savefig(plots / "15_coco_ap_by_size.png", dpi=170)
         plt.close(fig)
@@ -1297,7 +1377,7 @@ def refresh_selected_trial(run_dir: Path, leaderboard: list[dict[str, Any]],
         stop_reason = "early_stopping"
     elif completed_epochs >= MAX_TRAIN_EPOCHS:
         stop_reason = "max_epochs"
-    elif elapsed_before_report >= TOTAL_BUDGET_SECONDS - FINALIZE_RESERVE_SECONDS:
+    elif state.get("workflow") != "medium_training" and elapsed_before_report >= TOTAL_BUDGET_SECONDS - FINALIZE_RESERVE_SECONDS:
         stop_reason = "time_budget"
     elif last_epoch_index - best_epoch_index >= EARLY_STOP_PATIENCE:
         stop_reason = "early_stopping"
@@ -1328,6 +1408,7 @@ def save_best_artifacts(run_dir: Path, best_trial_dir: Path, trial: Trial,
     best_dir.mkdir(parents=True, exist_ok=True)
     model_path = best_dir / "model.pth"
     shutil.copy2(checkpoint, model_path)
+    shutil.copy2(checkpoint, best_dir / "weights.pt")
     write_json(best_dir / "classes.json", {str(index): name for index, name in enumerate(CLASSES)})
     write_json(best_dir / "hyperparameters.json", {
         **asdict(trial), "batch_size": trial_result.get("batch_size"),
@@ -1335,7 +1416,7 @@ def save_best_artifacts(run_dir: Path, best_trial_dir: Path, trial: Trial,
         "epochs_max": MAX_TRAIN_EPOCHS, "early_stopping_patience": EARLY_STOP_PATIENCE,
         "early_stopping_min_delta": EARLY_STOP_DELTA, "seed": SEED,
         "augmentation": CUSTOM_AUGMENTATIONS,
-        "roboflow_visible_settings": ROBOFLOW_VISIBLE_SETTINGS,
+        "reference_recipe_settings": REFERENCE_RECIPE_SETTINGS,
         "dataset_sha256": {
             split: sha256_file(dataset_source / split / "_annotations.coco.json")
             for split in (("train", "valid", "test") if include_test else ("train", "valid"))
@@ -1343,6 +1424,132 @@ def save_best_artifacts(run_dir: Path, best_trial_dir: Path, trial: Trial,
     })
     write_json(best_dir / "metrics.json", {"selected_trial": trial_result, "dataset_summary": dataset_report["summary"]})
     return model_path
+
+
+def verify_medium_weights_for_application(run_dir: Path, dataset_source: Path) -> dict[str, Any]:
+    """Carrega o artefato .pt pelo mesmo parâmetro de pesos usado pelo backend."""
+    from rfdetr import RFDETRMedium
+
+    weights_path = run_dir / "best" / "weights.pt"
+    valid_coco = read_json(dataset_source / "valid" / "_annotations.coco.json")
+    if not valid_coco.get("images"):
+        raise RuntimeError("O split de validação não tem imagens para verificar o peso .pt.")
+    image_path = dataset_source / "valid" / str(valid_coco["images"][0]["file_name"])
+    model = RFDETRMedium(
+        num_classes=len(CLASSES), resolution=576, dec_layers=4,
+        pretrain_weights=str(weights_path), device="cpu", trust_checkpoint=True,
+    )
+    if hasattr(model, "model") and hasattr(model.model, "eval"):
+        model.model.eval()
+    prediction = model.predict(str(image_path), threshold=0.15)
+    class_ids = getattr(prediction, "class_id", None)
+    result = {
+        "loaded_with": "RFDETRMedium(pretrain_weights=weights.pt)",
+        "device": "cpu",
+        "sample_image": str(image_path.name),
+        "detections": len(class_ids) if class_ids is not None else 0,
+        "verified": True,
+    }
+    write_json(run_dir / "best" / "inference_compatibility.json", result)
+    del model
+    gc.collect()
+    return result
+
+
+def run_medium_training(run_dir: Path, dataset_source: Path, prepared: Path,
+                        audit: dict[str, Any], state: dict[str, Any],
+                        resume_existing: bool) -> None:
+    trial = Trial("gabaritai_medium_576", 576, 1e-4, weight_decay=1e-4,
+                  encoder_lr=1.5e-4, model_size="medium")
+    trial_dir = run_dir / "trials" / "trial_01_gabaritai_medium_576"
+    state_path = run_dir / "search_state.json"
+    if resume_existing:
+        if state.get("workflow") != "medium_training":
+            raise RuntimeError("A última execução não é um treinamento Medium retomável. Informe o --run-dir correto.")
+        if state.get("phase") == "complete":
+            raise RuntimeError("Esta execução já foi concluída. Use --mode train para iniciar outra execução.")
+        resume_checkpoint = latest_full_checkpoint(trial_dir)
+        if resume_checkpoint is None:
+            raise FileNotFoundError(f"Checkpoint para retomada não encontrado em {trial_dir}")
+    else:
+        resume_checkpoint = None
+        state = {
+            "run_id": run_dir.name, "workflow": "medium_training", "phase": "training",
+            "created_at": utc_now(), "elapsed_seconds": 0.0, "leaderboard": [],
+            "selected_trial": trial.name, "current_trial": asdict(trial),
+            "max_epochs": MAX_TRAIN_EPOCHS,
+        }
+    state.update({"workflow": "medium_training", "phase": "training",
+                  "selected_trial": trial.name, "current_trial": asdict(trial),
+                  "max_epochs": MAX_TRAIN_EPOCHS})
+    write_json(state_path, state)
+    write_json(run_dir / "training_recipe.json", {
+        "model": "RF-DETR Medium", "resolution": [576, 576],
+        "resize": "stretch", "auto_orient": "aplicado pela versão v4 exportada",
+        "epochs": MAX_TRAIN_EPOCHS, "reference_recipe_settings": REFERENCE_RECIPE_SETTINGS,
+        "seed": SEED, "dataset": audit["summary"],
+        "note": "As probabilidades e intensidades reproduzem a receita informada. O gerador local não replica o serviço hospedado bit a bit.",
+    })
+    print(f"Treinamento GabaritAI RF-DETR Medium 576 × 576, até {MAX_TRAIN_EPOCHS} épocas.", flush=True)
+    print("CUDA obrigatória. Validação por época, early stopping e retomada por checkpoint estão ativos.", flush=True)
+    started = time.monotonic()
+    result = fit_trial(trial, prepared, trial_dir, stop_after=None, deadline=None,
+                       resume=resume_checkpoint)
+    result["name"] = trial.name
+    elapsed = float(state.get("elapsed_seconds", 0.0)) + time.monotonic() - started
+    leaderboard = [result]
+    write_leaderboard(run_dir, leaderboard)
+    save_history_csv(run_dir)
+    state.update({"phase": "finalizing", "leaderboard": leaderboard,
+                  "final_training_result": result, "elapsed_seconds": elapsed})
+    write_json(state_path, state)
+
+    selected, training_summary = refresh_selected_trial(run_dir, leaderboard, trial.name, state)
+    best_model = save_best_artifacts(run_dir, trial_dir, trial, selected, audit,
+                                     dataset_source, include_test=True)
+    compatibility = verify_medium_weights_for_application(run_dir, dataset_source)
+    post_metrics = run_post_training(run_dir, dataset_source, best_model, [selected], include_test=True)
+    validation_metric_comparison = {
+        "rfdetr_training_callback_map_50_95": selected.get("best_map_50_95"),
+        "post_reload_pycocotools_map_50_95": post_metrics["validation"]["coco_official"]["map_50_95"],
+        "absolute_difference": abs(
+            (selected.get("best_map_50_95") or 0.0)
+            - (post_metrics["validation"]["coco_official"]["map_50_95"] or 0.0)
+        ),
+    }
+    summary = {
+        "run_id": run_dir.name, "workflow": "medium_training",
+        "model": "RF-DETR Medium", "resolution": 576, "resize": "stretch",
+        "selected_trial": trial.name, "selected_validation_metrics": selected,
+        "training": training_summary, "final_evaluation": post_metrics,
+        "inference_compatibility": compatibility,
+        "validation_metric_comparison": validation_metric_comparison,
+        "wall_clock_seconds": elapsed,
+        "dataset": audit["summary"],
+        "reference_recipe_settings": REFERENCE_RECIPE_SETTINGS,
+        "limitations": [
+            "A versão v4 exportada deve conter o pré-processamento Auto-Orient informado.",
+            "A avaliação de teste ocorre após a seleção do melhor checkpoint por validação.",
+            "A aplicação atual instancia RF-DETR Small a 704 px. O artefato Medium requer ajuste posterior do backend para uso no produto.",
+        ],
+    }
+    write_json(run_dir / "summary.json", summary)
+    write_json(run_dir / "best" / "metrics.json", {
+        "selected_trial": selected, "training": training_summary,
+        "final_evaluation": post_metrics, "inference_compatibility": compatibility,
+        "validation_metric_comparison": validation_metric_comparison,
+    })
+    state.update({"phase": "complete", "leaderboard": [selected],
+                  "training": training_summary, "finished_at": utc_now()})
+    write_json(state_path, state)
+    print(json.dumps({
+        "run_dir": str(run_dir), "weights_pth": str(best_model),
+        "weights_pt": str(run_dir / "best" / "weights.pt"),
+        "validation_map_50_95": post_metrics["validation"]["coco_official"]["map_50_95"],
+        "test_map_50_95": post_metrics["test"]["coco_official"]["map_50_95"],
+        "epochs_completed": training_summary["epochs_completed"],
+        "stop_reason": training_summary["stop_reason"],
+    }, ensure_ascii=False, indent=2), flush=True)
 
 
 def build_and_run_search(run_dir: Path, source: Path, mode: str, resume_existing: bool = False) -> None:
@@ -1377,16 +1584,19 @@ def build_and_run_search(run_dir: Path, source: Path, mode: str, resume_existing
         state = {"phase": "search", "next_trial": 0, "leaderboard": [], "elapsed_seconds": 0.0,
                  "created_at": utc_now(), "run_id": run_dir.name, "smoke": mode == "smoke",
                  "workflow": "search"}
+    if mode == "train" or (resume_existing and state.get("workflow") == "medium_training"):
+        run_medium_training(run_dir, source, prepared, audit, state, resume_existing)
+        return
     if mode == "validate" or (resume_existing and state.get("workflow") == "validation"):
-        trial = Trial("roboflow_validation", 704, 1e-4, weight_decay=1e-4, encoder_lr=1.5e-4)
-        trial_dir = run_dir / "trials" / "trial_01_roboflow_validation"
+        trial = Trial("gabaritai_validation_small_704", 704, 1e-4, weight_decay=1e-4, encoder_lr=1.5e-4)
+        trial_dir = run_dir / "trials" / "trial_01_gabaritai_validation_small_704"
         resume_checkpoint = latest_full_checkpoint(trial_dir) if resume_existing else None
         validation_start = time.monotonic()
         prior_elapsed = float(state.get("elapsed_seconds", 0.0))
         state.update({"workflow": "validation", "phase": "validation", "current_trial": asdict(trial),
                       "created_at": state.get("created_at", utc_now()), "max_epochs": MAX_TRAIN_EPOCHS})
         write_json(state_path, state)
-        print(f"Validação Roboflow: Small, 704 px, {MAX_TRAIN_EPOCHS} épocas no máximo; somente split valid.", flush=True)
+        print(f"Validação GabaritAI: Small, 704 px, {MAX_TRAIN_EPOCHS} épocas no máximo; somente split valid.", flush=True)
         result = fit_trial(trial, prepared, trial_dir, stop_after=None, deadline=None, resume=resume_checkpoint)
         elapsed = prior_elapsed + time.monotonic() - validation_start
         result["name"] = trial.name
@@ -1407,10 +1617,17 @@ def build_and_run_search(run_dir: Path, source: Path, mode: str, resume_existing
         summary = {
             "run_id": run_dir.name, "workflow": "validation_only", "selected_trial": trial.name,
             "selected_validation_metrics": selected, "final_evaluation": post_metrics,
+            "validation_metric_comparison": {
+                "rfdetr_training_callback_map_50_95": selected.get("best_map_50_95"),
+                "rfdetr_training_evaluator": read_json(trial_dir / "effective_config.json").get("train_config", {}).get("eval_backend"),
+                "post_reload_pycocotools_map_50_95": post_metrics["validation"]["coco_official"]["map_50_95"],
+                "absolute_difference": abs((selected.get("best_map_50_95") or 0.0)
+                                             - post_metrics["validation"]["coco_official"]["map_50_95"]),
+            },
             "training": training_summary,
             "wall_clock_seconds": elapsed,
             "dataset": audit["summary"],
-            "roboflow_visible_settings": ROBOFLOW_VISIBLE_SETTINGS,
+            "reference_recipe_settings": REFERENCE_RECIPE_SETTINGS,
             "limitations": ["Esta rodada de validação não pontua nem gera previsões no conjunto de teste.",
                             "O prefixo IMG é um indicador aproximado de fotografia e não uma anotação confirmada da origem."],
         }
@@ -1418,6 +1635,7 @@ def build_and_run_search(run_dir: Path, source: Path, mode: str, resume_existing
         write_json(run_dir / "best" / "metrics.json", {
             "selected_trial": selected, "training": training_summary,
             "final_evaluation": post_metrics,
+            "validation_metric_comparison": summary["validation_metric_comparison"],
         })
         state.update({"phase": "complete", "leaderboard": leaderboard, "training": training_summary,
                       "finished_at": utc_now()})
@@ -1585,11 +1803,11 @@ def evaluate_existing(run_dir: Path, source: Path) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Treino local do RF-DETR para GabaritAI")
-    parser.add_argument("--mode", choices=("check", "smoke", "validate", "search", "resume", "evaluate"), default="search")
+    parser.add_argument("--mode", choices=("check", "smoke", "validate", "train", "search", "resume", "evaluate"), default="train")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     parser.add_argument("--run-dir", type=Path, default=None)
     parser.add_argument("--epochs", type=int, default=MAX_TRAIN_EPOCHS,
-                        help="Limite de épocas da rodada (para validação inicial, 10; retomar pode usar um limite maior).")
+                        help="Limite de épocas. O treinamento definitivo usa 100 por padrão.")
     return parser.parse_args()
 
 
@@ -1599,10 +1817,11 @@ def main() -> None:
         sys.exit("--epochs deve ser um inteiro maior que zero.")
     global MAX_TRAIN_EPOCHS
     MAX_TRAIN_EPOCHS = args.epochs
-    ROBOFLOW_VISIBLE_SETTINGS["epochs_this_validation"] = MAX_TRAIN_EPOCHS
+    REFERENCE_RECIPE_SETTINGS["epochs_requested"] = MAX_TRAIN_EPOCHS
     if args.mode == "check":
         audit = audit_dataset(args.dataset)
-        report = {"dataset": audit["summary"], "errors": audit["errors"], "warnings": audit["warnings"], "hardware": environment_report()}
+        report = {"dataset": audit["summary"], "errors": audit["errors"], "warnings": audit["warnings"],
+                  "hardware": environment_report(), "medium_model": medium_model_preflight()}
         print(json.dumps(report, indent=2, ensure_ascii=False))
         if audit["errors"]:
             sys.exit(2)

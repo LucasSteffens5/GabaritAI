@@ -68,6 +68,16 @@ class AnswerInput(BaseModel):
     answer: str = Field(min_length=1, max_length=7)
 
 
+class AnswerDecision(BaseModel):
+    question_number: int = Field(gt=0)
+    answer: str = Field(min_length=1, max_length=7)
+
+
+class AnswersInput(BaseModel):
+    image_version: int
+    decisions: list[AnswerDecision] = Field(min_length=1, max_length=200)
+
+
 class ApprovalInput(BaseModel):
     image_version: int
     responsible: str = Field(min_length=2, max_length=120)
@@ -227,11 +237,12 @@ async def create_batch(
             image_version=1,
             status=status,
             quality_reasons=quality_reasons,
+            answers=[],
             detections=[{"width": width, "height": height, "filename": upload.filename}],
             created_at=utc_now(),
         )
         db.add(submission)
-        created.append(_submission_dict(submission))
+        created.append(_submission_dict(submission, exam=exam))
     db.commit()
     return {"batch_id": batch_id, "created": created, "rejected": rejected}
 
@@ -242,7 +253,7 @@ def get_batch(batch_id: str, db: Session = Depends(get_db)):
     if batch is None:
         raise HTTPException(404, "Lote não encontrado.")
     rows = db.scalars(select(Submission).where(Submission.batch_id == batch_id).order_by(Submission.created_at)).all()
-    return {"id": batch_id, "submissions": [_submission_dict(row) for row in rows]}
+    return {"id": batch_id, "submissions": [_submission_dict(row, db=db) for row in rows]}
 
 
 @app.post("/api/batches/{batch_id}/process")
@@ -263,13 +274,13 @@ def process_batch(batch_id: str, db: Session = Depends(get_db)):
 
 @app.get("/api/exams/{exam_id}/reviews")
 def get_reviews(exam_id: int, db: Session = Depends(get_db)):
-    _get_exam(db, exam_id)
+    exam = _get_exam(db, exam_id)
     rows = db.scalars(
         select(Submission)
         .where(Submission.exam_id == exam_id, Submission.status.in_(["revisao_vinculos", "revisao_respostas", "recusado"]))
         .order_by(Submission.created_at)
     ).all()
-    return [_submission_dict(row) for row in rows]
+    return [_submission_dict(row, db=db, exam=exam) for row in rows]
 
 
 @app.put("/api/submissions/{submission_id}/links")
@@ -294,7 +305,7 @@ def resolve_links(submission_id: str, payload: LinksInput, db: Session = Depends
     row.status = "revisao_respostas" if all(item.get("status") != "link_review" for item in row.answers) else "revisao_vinculos"
     db.commit()
     _finalize_if_complete(db, row)
-    return _submission_dict(row)
+    return _submission_dict(row, db=db)
 
 
 @app.put("/api/submissions/{submission_id}/answers/{question_number}")
@@ -319,7 +330,47 @@ def resolve_answer(submission_id: str, question_number: int, payload: AnswerInpu
     row.answers = answers
     db.commit()
     _finalize_if_complete(db, row)
-    return _submission_dict(row)
+    return _submission_dict(row, db=db)
+
+
+@app.put("/api/submissions/{submission_id}/answers")
+def resolve_answers(submission_id: str, payload: AnswersInput, db: Session = Depends(get_db)):
+    row = _get_submission(db, submission_id)
+    _check_image_version(row, payload.image_version)
+    if row.status not in {"revisao_vinculos", "revisao_respostas"}:
+        raise HTTPException(409, "Este envio não está aguardando respostas.")
+
+    answers = [dict(item) for item in row.answers]
+    pending = [item for item in answers if item.get("status") in {"link_review", "answer_review"}]
+    decisions = {decision.question_number: decision.answer for decision in payload.decisions}
+    pending_numbers = {item["expected_number"] for item in pending}
+    if len(decisions) != len(payload.decisions):
+        raise HTTPException(422, "Há questões repetidas nas respostas enviadas.")
+    if not pending or set(decisions) != pending_numbers:
+        raise HTTPException(409, "Selecione uma resposta para cada questão pendente.")
+
+    exam = _get_exam(db, row.exam_id)
+    questions = {question.printed_number: question for question in exam.questions}
+    for answer in pending:
+        question = questions.get(answer["expected_number"])
+        if question is None:
+            raise HTTPException(409, "Uma questão pendente não pertence mais a esta prova.")
+        allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[: question.option_count]
+        if decisions[question.printed_number] not in (*allowed, "BRANCO", "ANULADA"):
+            raise HTTPException(422, f"Escolha uma alternativa válida para a questão {question.printed_number}.")
+
+    for answer in pending:
+        if answer.get("status") == "link_review":
+            answer["manual_link"] = True
+        answer["final_answer"] = decisions[answer["expected_number"]]
+        answer["status"] = "human"
+        answer["decision_source"] = "human"
+        answer["reason"] = None
+
+    row.answers = answers
+    row.status = "revisao_respostas"
+    _finalize_if_complete(db, row)
+    return _submission_dict(row, db=db)
 
 
 @app.get("/api/exams/{exam_id}/results")
@@ -375,7 +426,7 @@ def approve_quality(submission_id: str, payload: ApprovalInput, db: Session = De
     }
     row.status = "na_fila"
     db.commit()
-    return _submission_dict(row)
+    return _submission_dict(row, db=db)
 
 
 @app.post("/api/submissions/{submission_id}/retry")
@@ -386,7 +437,7 @@ def retry_submission(submission_id: str, db: Session = Depends(get_db)):
     row.status = "na_fila"
     row.failure = None
     db.commit()
-    return _submission_dict(row)
+    return _submission_dict(row, db=db)
 
 
 @app.put("/api/submissions/{submission_id}/photo")
@@ -418,7 +469,7 @@ async def replace_photo(submission_id: str, file: Annotated[UploadFile, File()],
     db.commit()
     if old_path.exists():
         old_path.unlink()
-    return _submission_dict(row)
+    return _submission_dict(row, db=db)
 
 
 @app.delete("/api/submissions/{submission_id}", status_code=204)
@@ -475,15 +526,55 @@ def _exam_dict(exam: Exam):
 
 
 def _submission_dict(row: Submission, with_exam=False, db=None, exam: Exam | None = None):
-    answers = row.answers
+    exam = exam or (_get_exam(db, row.exam_id) if db else None)
+    answers = [dict(answer) for answer in (row.answers or [])]
     if row.status == "corrigido" and exam is not None:
         answers, _ = finalize_answers(
-            row.answers,
+            answers,
             [
                 {"printed_number": question.printed_number, "correct_answer": question.correct_answer}
                 for question in exam.questions
             ],
         )
+    elif exam is not None:
+        correct_answers_for_exam = {question.printed_number: question.correct_answer for question in exam.questions}
+        for answer in answers:
+            correct_answer = correct_answers_for_exam.get(answer.get("expected_number"))
+            if correct_answer is not None:
+                answer["correct_answer"] = correct_answer
+            if answer.get("status") in {"automatic", "human"}:
+                answer["result"] = "correct" if answer.get("final_answer") == correct_answer else "incorrect"
+    confidence_answers = [
+        answer for answer in answers
+        if answer.get("candidate") is not None and isinstance(answer.get("confidence"), (int, float))
+    ]
+    answer_confidences = [
+        float(answer["confidence"]) for answer in confidence_answers
+    ]
+    detection_data = row.detections
+    detection_items = detection_data.get("items", []) if isinstance(detection_data, dict) else detection_data
+    if isinstance(detection_items, list) and detection_items and isinstance(detection_items[0], list):
+        detection_items = [item for group in detection_items for item in group if isinstance(item, dict)]
+    detection_confidences = [
+        float(item["confidence"]) for item in detection_items
+        if isinstance(item, dict) and isinstance(item.get("confidence"), (int, float))
+    ] if isinstance(detection_items, list) else []
+    image_confidences = detection_confidences or answer_confidences
+    image_confidence = (
+        sum(image_confidences) / len(image_confidences)
+        if image_confidences else None
+    )
+    identified_questions = sum(answer.get("bbox") is not None for answer in answers)
+    confirmed_answers = [answer for answer in answers if answer.get("status") in {"automatic", "human"}]
+    correct_answers = {question.printed_number: question.correct_answer for question in exam.questions} if exam else {}
+    confirmed_correct = sum(
+        answer.get("final_answer") == correct_answers.get(answer.get("expected_number"))
+        for answer in confirmed_answers
+    )
+    provisional_grade = (
+        float(calculate_grade(confirmed_correct, len(exam.questions)))
+        if exam and confirmed_answers and row.status != "corrigido" else None
+    )
     result = {
         "id": row.id,
         "exam_id": row.exam_id,
@@ -495,13 +586,18 @@ def _submission_dict(row: Submission, with_exam=False, db=None, exam: Exam | Non
         "detections": row.detections,
         "answers": answers,
         "grade": float(row.grade) if row.grade is not None else None,
+        "image_confidence": image_confidence,
+        "identified_questions": identified_questions,
+        "confirmed_correct": confirmed_correct,
+        "confirmed_total": len(confirmed_answers),
+        "provisional_grade": provisional_grade,
+        "automation_threshold": AUTOMATION_THRESHOLD,
         "quality_reasons": row.quality_reasons,
         "approval": row.approval,
         "failure": row.failure,
         "created_at": row.created_at.isoformat(),
     }
     if with_exam:
-        exam = exam or (_get_exam(db, row.exam_id) if db else None)
         if exam is not None:
             result["exam"] = _exam_dict(exam)
     return result
@@ -553,7 +649,14 @@ def _process_one(submission_id: str):
                 for item in exam.questions
             ]
             answers = reader.read(row.image_path, questions)
-            row.detections = [item.get("detection_summary", []) for item in answers]
+            image_detections = answers[0].get("image_detections", []) if answers else []
+            for answer in answers:
+                answer.pop("image_detections", None)
+            image_info = row.detections[0] if isinstance(row.detections, list) and row.detections else {}
+            row.detections = {
+                **(image_info if isinstance(image_info, dict) else {}),
+                "items": image_detections,
+            }
             for answer in answers:
                 answer["final_answer"] = answer["candidate"] if answer["status"] == "automatic" else None
                 answer["decision_source"] = "automatic" if answer["status"] == "automatic" else None

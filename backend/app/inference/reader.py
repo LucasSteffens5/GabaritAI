@@ -95,38 +95,43 @@ class RfDetrReader:
         options = [d for d in detections if d["label"] in {"option_marked", "option_unmarked"}]
         results = []
 
+        block_reads = []
+        for block in blocks:
+            nearby_numbers = [d for d in number_boxes if _near_question_header(block["bbox"], d["bbox"])]
+            if len(nearby_numbers) == 1:
+                number_box = nearby_numbers[0]
+                detected_number, ocr_confidence = _read_number(image, number_box["bbox"], ocr)
+            else:
+                number_box = None
+                crop = _question_header_crop(block["bbox"], image.width, image.height)
+                detected_number, ocr_confidence = _read_number(image, crop, ocr)
+                if detected_number is None:
+                    detected_number, ocr_confidence = _read_number_near_header(
+                        image, block["bbox"], ocr
+                    )
+            block_reads.append((block, number_box, detected_number, ocr_confidence))
+
         for question in questions:
             number = question["printed_number"]
-            candidates = []
-            for block in blocks:
-                nearby_numbers = [d for d in number_boxes if _near_question_header(block["bbox"], d["bbox"])]
-                if len(nearby_numbers) == 1:
-                    number_box = nearby_numbers[0]
-                    detected_number, ocr_confidence = _read_number(image, number_box["bbox"], ocr)
-                else:
-                    number_box = None
-                    crop = _question_header_crop(block["bbox"], image.width, image.height)
-                    detected_number, ocr_confidence = _read_number(image, crop, ocr)
-                    if detected_number is None:
-                        detected_number, ocr_confidence = _read_number_near_header(
-                            image, block["bbox"], ocr
-                        )
-                if detected_number == number:
-                    candidates.append((block, number_box, ocr_confidence))
+            candidates = [item for item in block_reads if item[2] == number]
+            unique_question_fallback = False
+            if not candidates and len(questions) == 1 and len(block_reads) == 1 and block_reads[0][2] is None:
+                candidates = block_reads
+                unique_question_fallback = True
             if len(candidates) != 1:
-                results.append(
-                    assess_question(
-                        expected_number=number,
-                        detected_number=None,
-                        expected_option_count=question["option_count"],
-                        option_confidences=[],
-                        marked_positions=[],
-                        link_confidence=0.0,
-                    )
+                result = assess_question(
+                    expected_number=number,
+                    detected_number=None,
+                    expected_option_count=question["option_count"],
+                    option_confidences=[],
+                    marked_positions=[],
+                    link_confidence=0.0,
                 )
+                result["image_detections"] = detections
+                results.append(result)
                 continue
 
-            block, number_box, ocr_confidence = candidates[0]
+            block, number_box, detected_number, ocr_confidence = candidates[0]
             local_options = [d for d in options if _contains(block["bbox"], _center(d["bbox"]))]
             local_options = _deduplicate(local_options)
             local_options = _sort_options(local_options)
@@ -137,7 +142,7 @@ class RfDetrReader:
                 if gap >= max(80, typical_height * 2):
                     local_options = local_options[split_at:]
             marks = [index for index, item in enumerate(local_options, start=1) if item["label"] == "option_marked"]
-            link_confidence = min(block["confidence"], ocr_confidence)
+            link_confidence = block["confidence"] if unique_question_fallback else min(block["confidence"], ocr_confidence)
             result = assess_question(
                 expected_number=number,
                 detected_number=number,
@@ -146,6 +151,13 @@ class RfDetrReader:
                 marked_positions=marks,
                 link_confidence=link_confidence,
             )
+            if unique_question_fallback:
+                result["detected_number"] = None
+                result["link_method"] = "unique_question"
+                if result["status"] != "automatic" and result["candidate"] is not None:
+                    result["reason"] = "Questão associada por ser a única cadastrada. " + (result["reason"] or "Confirme a resposta.")
+            else:
+                result["link_method"] = "printed_number"
             result["bbox"] = block["bbox"]
             result["ocr_confidence"] = ocr_confidence
             result["link_confidence"] = link_confidence
@@ -159,6 +171,7 @@ class RfDetrReader:
                 {"label": item["label"], "confidence": item["confidence"], "bbox": item["bbox"]}
                 for item in local_options
             ]
+            result["image_detections"] = detections
             results.append(result)
         return results
 
