@@ -4,7 +4,7 @@ torchvision==0.22.1+cpu
 fastapi==0.115.12
 uvicorn[standard]==0.34.2
 sqlalchemy==2.0.41
-python-multipart==0.0.20
+python-multipart==0.0.31
 pydantic==2.11.7
 Pillow==11.2.1
 numpy==1.26.4
