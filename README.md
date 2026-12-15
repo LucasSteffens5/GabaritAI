@@ -38,6 +38,22 @@ Para alterar o limite, crie ou edite `.env` nesta pasta e defina `GABARITAI_AUTO
 
 Confira a disponibilidade do leitor em [http://localhost:8002/api/health](http://localhost:8002/api/health). A primeira construção do Docker precisa baixar as dependências. Depois disso, o aplicativo funciona localmente.
 
+## Exemplos do conjunto de dados
+
+Cada mosaico reúne seis imagens da exportação `base-v4-roboflow`. Todas as imagens selecionadas têm anotações das quatro classes: alternativa marcada (`option_marked`), alternativa não marcada (`option_unmarked`), bloco da questão (`question_block`) e número da questão (`question_number`).
+
+### Treino
+
+![Mosaico de seis páginas digitalizadas do conjunto de treino](docs/dataset/mosaico-train.jpg)
+
+### Validação
+
+![Mosaico de seis fotos de celular do conjunto de validação](docs/dataset/mosaico-valid.jpg)
+
+### Teste
+
+![Mosaico de seis fotos de celular do conjunto de teste](docs/dataset/mosaico-test.jpg)
+
 ## Documentação técnica
 
 - [Roadmap e checklist](docs/00-ROADMAP.md)
