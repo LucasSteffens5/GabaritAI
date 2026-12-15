@@ -1,0 +1,29 @@
+[
+  {
+    "best_map_50_95": 0.5309392213821411,
+    "best_epoch": 42,
+    "map_50": 0.8069418668746948,
+    "map_75": 0.5606299042701721,
+    "ap_option_marked": 0.422595351934433,
+    "precision": 0.8299843072891235,
+    "recall": 0.7687011361122131,
+    "f1": 0.7935020327568054,
+    "metrics_rows": 301,
+    "trial": {
+      "name": "gabaritai_medium_576",
+      "resolution": 576,
+      "lr": 0.0001,
+      "weight_decay": 0.0001,
+      "encoder_lr": 0.00015,
+      "model_size": "medium"
+    },
+    "batch_size": 2,
+    "effective_batch_size": 8,
+    "checkpoint_best": "/workspace/runs/20261215-073238/trials/trial_01_gabaritai_medium_576/checkpoint_best_total.pth",
+    "checkpoint_latest": "/workspace/runs/20261215-073238/trials/trial_01_gabaritai_medium_576/last.ckpt",
+    "stopped_by_budget": false,
+    "completed_epochs": 45,
+    "early_stopping_triggered": true,
+    "name": "gabaritai_medium_576"
+  }
+]

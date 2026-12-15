@@ -1,0 +1,3524 @@
+{
+  "run_id": "20261215-073238",
+  "workflow": "medium_training",
+  "model": "RF-DETR Medium",
+  "resolution": 576,
+  "resize": "stretch",
+  "selected_trial": "gabaritai_medium_576",
+  "selected_validation_metrics": {
+    "best_map_50_95": 0.5309392213821411,
+    "best_epoch": 42,
+    "map_50": 0.8069418668746948,
+    "map_75": 0.5606299042701721,
+    "ap_option_marked": 0.4251290559768677,
+    "precision": 0.8299843072891235,
+    "recall": 0.7687011361122131,
+    "f1": 0.7935020327568054,
+    "metrics_rows": 301,
+    "trial": {
+      "name": "gabaritai_medium_576",
+      "resolution": 576,
+      "lr": 0.0001,
+      "weight_decay": 0.0001,
+      "encoder_lr": 0.00015,
+      "model_size": "medium"
+    },
+    "batch_size": 2,
+    "effective_batch_size": 8,
+    "checkpoint_best": "/workspace/runs/20261215-073238/trials/trial_01_gabaritai_medium_576/checkpoint_best_total.pth",
+    "checkpoint_latest": "/workspace/runs/20261215-073238/trials/trial_01_gabaritai_medium_576/last.ckpt",
+    "stopped_by_budget": false,
+    "completed_epochs": 45,
+    "early_stopping_triggered": true,
+    "name": "gabaritai_medium_576",
+    "epochs_completed": 45,
+    "stop_reason": "early_stopping"
+  },
+  "training": {
+    "selected_trial": "gabaritai_medium_576",
+    "best_validation_epoch": 42,
+    "epochs_completed": 45,
+    "best_validation_map_50_95": 0.5309392213821411,
+    "early_stopping_patience": 15,
+    "early_stopping_min_delta": 0.0005,
+    "stop_reason": "early_stopping",
+    "search_and_training_wall_clock_seconds": 3965.398562847
+  },
+  "final_evaluation": {
+    "confidence_threshold_selected_on_validation": 0.2,
+    "validation": {
+      "threshold": 0.2,
+      "iou_threshold": 0.5,
+      "precision": 0.7340764331210191,
+      "recall": 0.5344927536231884,
+      "f1": 0.6185843676618584,
+      "macro_f1": 0.5932098465964664,
+      "per_class": {
+        "option_marked": {
+          "tp": 103,
+          "fp": 43,
+          "fn": 115,
+          "precision": 0.7054794520547946,
+          "recall": 0.4724770642201835,
+          "f1": 0.5659340659340659
+        },
+        "option_unmarked": {
+          "tp": 565,
+          "fp": 171,
+          "fn": 447,
+          "precision": 0.7676630434782609,
+          "recall": 0.558300395256917,
+          "f1": 0.6464530892448513
+        },
+        "question_block": {
+          "tp": 149,
+          "fp": 75,
+          "fn": 104,
+          "precision": 0.6651785714285714,
+          "recall": 0.5889328063241107,
+          "f1": 0.6247379454926625
+        },
+        "question_number": {
+          "tp": 105,
+          "fp": 45,
+          "fn": 137,
+          "precision": 0.7,
+          "recall": 0.43388429752066116,
+          "f1": 0.5357142857142857
+        }
+      },
+      "tp": 922,
+      "fp": 334,
+      "fn": 803,
+      "ap_50_by_class": {
+        "option_marked": 0.5148323630210658,
+        "option_unmarked": 0.6144786443373425,
+        "question_block": 0.6260167575252747,
+        "question_number": 0.48566325118912296
+      },
+      "ap_50_95_by_class_custom": {
+        "option_marked": 0.23701400717505433,
+        "option_unmarked": 0.3045957856172154,
+        "question_block": 0.4836854126225874,
+        "question_number": 0.28866729940804625
+      },
+      "map_50_custom": 0.5602477540182015,
+      "map_50_95_custom": 0.3284906262057259,
+      "confusion_matrix": [
+        [
+          100,
+          24,
+          0,
+          1,
+          93
+        ],
+        [
+          3,
+          558,
+          0,
+          10,
+          441
+        ],
+        [
+          0,
+          0,
+          149,
+          0,
+          104
+        ],
+        [
+          3,
+          11,
+          0,
+          101,
+          127
+        ],
+        [
+          40,
+          143,
+          75,
+          38,
+          0
+        ]
+      ],
+      "all_objects_correct_image_percent": 0.0,
+      "mean_absolute_alternative_count_error": 5.728395061728395,
+      "images": 81,
+      "group_metrics": {
+        "phone": {
+          "threshold": 0.2,
+          "iou_threshold": 0.5,
+          "precision": 0.7697642163661581,
+          "recall": 0.7235984354628422,
+          "f1": 0.7459677419354839,
+          "macro_f1": 0.7073116557826803,
+          "per_class": {
+            "option_marked": {
+              "tp": 82,
+              "fp": 23,
+              "fn": 27,
+              "precision": 0.780952380952381,
+              "recall": 0.7522935779816514,
+              "f1": 0.766355140186916
+            },
+            "option_unmarked": {
+              "tp": 344,
+              "fp": 91,
+              "fn": 92,
+              "precision": 0.7908045977011494,
+              "recall": 0.7889908256880734,
+              "f1": 0.7898966704936854
+            },
+            "question_block": {
+              "tp": 75,
+              "fp": 36,
+              "fn": 38,
+              "precision": 0.6756756756756757,
+              "recall": 0.6637168141592921,
+              "f1": 0.6696428571428571
+            },
+            "question_number": {
+              "tp": 54,
+              "fp": 16,
+              "fn": 55,
+              "precision": 0.7714285714285715,
+              "recall": 0.4954128440366973,
+              "f1": 0.6033519553072626
+            }
+          },
+          "tp": 555,
+          "fp": 166,
+          "fn": 212,
+          "images": 34,
+          "map_50_95_custom": 0.42542270474894356,
+          "coco_official": {
+            "evaluator": "pycocotools.COCOeval",
+            "max_detections_per_image": 500,
+            "map_50_95": 0.4254232367314429,
+            "map_50": 0.7058192110849112,
+            "map_75": 0.413025858025391,
+            "ap_small": null,
+            "ap_medium": 0.3789474535162158,
+            "ap_large": 0.5122064363353706,
+            "ar_1": 0.13633545100267924,
+            "ar_10": 0.5072257854997159,
+            "ar_500": 0.5692082081675732,
+            "ap_50_95_by_class": {
+              "option_marked": 0.37155244063709175,
+              "option_unmarked": 0.3842711720443399,
+              "question_block": 0.6264411976905223,
+              "question_number": 0.3194281365538177
+            },
+            "ap_50_by_class": {
+              "option_marked": 0.7704433896390429,
+              "option_unmarked": 0.7936309223010602,
+              "question_block": 0.721963662443343,
+              "question_number": 0.5372388699561986
+            },
+            "ap_75_by_class": {
+              "option_marked": 0.2928912624867378,
+              "option_unmarked": 0.3120627286891214,
+              "question_block": 0.6768898243574764,
+              "question_number": 0.37025961656822837
+            },
+            "ap_by_class_and_size": {
+              "option_marked": {
+                "ap_50_95": 0.37155244063709175,
+                "ap_50": 0.7704433896390429,
+                "ap_75": 0.2928912624867378,
+                "ap_small": null,
+                "ap_medium": 0.49041190736992835,
+                "ap_large": 0.3274192084019474
+              },
+              "option_unmarked": {
+                "ap_50_95": 0.3842711720443399,
+                "ap_50": 0.7936309223010602,
+                "ap_75": 0.3120627286891214,
+                "ap_small": null,
+                "ap_medium": 0.35759135779026063,
+                "ap_large": 0.49249770502713996
+              },
+              "question_block": {
+                "ap_50_95": 0.6264411976905223,
+                "ap_50": 0.721963662443343,
+                "ap_75": 0.6768898243574764,
+                "ap_small": null,
+                "ap_medium": null,
+                "ap_large": 0.6289088319123949
+              },
+              "question_number": {
+                "ap_50_95": 0.3194281365538177,
+                "ap_50": 0.5372388699561986,
+                "ap_75": 0.37025961656822837,
+                "ap_small": null,
+                "ap_medium": 0.2888390953884584,
+                "ap_large": 0.6
+              }
+            },
+            "images": 34,
+            "detections": 9697
+          }
+        },
+        "scan": {
+          "threshold": 0.2,
+          "iou_threshold": 0.5,
+          "precision": 0.685981308411215,
+          "recall": 0.38308977035490605,
+          "f1": 0.49162759544541185,
+          "macro_f1": 0.4619610886459821,
+          "per_class": {
+            "option_marked": {
+              "tp": 21,
+              "fp": 20,
+              "fn": 88,
+              "precision": 0.5121951219512195,
+              "recall": 0.1926605504587156,
+              "f1": 0.28
+            },
+            "option_unmarked": {
+              "tp": 221,
+              "fp": 80,
+              "fn": 355,
+              "precision": 0.7342192691029901,
+              "recall": 0.3836805555555556,
+              "f1": 0.5039908779931584
+            },
+            "question_block": {
+              "tp": 74,
+              "fp": 39,
+              "fn": 66,
+              "precision": 0.6548672566371682,
+              "recall": 0.5285714285714286,
+              "f1": 0.5849802371541503
+            },
+            "question_number": {
+              "tp": 51,
+              "fp": 29,
+              "fn": 82,
+              "precision": 0.6375,
+              "recall": 0.38345864661654133,
+              "f1": 0.47887323943661975
+            }
+          },
+          "tp": 367,
+          "fp": 168,
+          "fn": 591,
+          "images": 47,
+          "map_50_95_custom": 0.25156727792751726,
+          "coco_official": {
+            "evaluator": "pycocotools.COCOeval",
+            "max_detections_per_image": 500,
+            "map_50_95": 0.2515392452997587,
+            "map_50": 0.4250407305182883,
+            "map_75": 0.26324907045097756,
+            "ap_small": 0.0,
+            "ap_medium": 0.20976950330615532,
+            "ap_large": 0.19911136402533514,
+            "ar_1": 0.1106814275031999,
+            "ar_10": 0.3523034291577568,
+            "ar_500": 0.4434911251992749,
+            "ap_50_95_by_class": {
+              "option_marked": 0.09839328913241611,
+              "option_unmarked": 0.25039765857138463,
+              "question_block": 0.38880053256709385,
+              "question_number": 0.26856550092814013
+            },
+            "ap_50_by_class": {
+              "option_marked": 0.23275635783993687,
+              "option_unmarked": 0.47004852174752704,
+              "question_block": 0.5608251585621021,
+              "question_number": 0.4365328839235872
+            },
+            "ap_75_by_class": {
+              "option_marked": 0.09154995321780404,
+              "option_unmarked": 0.2514859347423797,
+              "question_block": 0.3888159235524093,
+              "question_number": 0.3211444702913172
+            },
+            "ap_by_class_and_size": {
+              "option_marked": {
+                "ap_50_95": 0.09839328913241611,
+                "ap_50": 0.23275635783993687,
+                "ap_75": 0.09154995321780404,
+                "ap_small": null,
+                "ap_medium": 0.10478621721810975,
+                "ap_large": 0.004809052333804809
+              },
+              "option_unmarked": {
+                "ap_50_95": 0.25039765857138463,
+                "ap_50": 0.47004852174752704,
+                "ap_75": 0.2514859347423797,
+                "ap_small": null,
+                "ap_medium": 0.25258545514987796,
+                "ap_large": null
+              },
+              "question_block": {
+                "ap_50_95": 0.38880053256709385,
+                "ap_50": 0.5608251585621021,
+                "ap_75": 0.3888159235524093,
+                "ap_small": null,
+                "ap_medium": null,
+                "ap_large": 0.3934136757168654
+              },
+              "question_number": {
+                "ap_50_95": 0.26856550092814013,
+                "ap_50": 0.4365328839235872,
+                "ap_75": 0.3211444702913172,
+                "ap_small": 0.0,
+                "ap_medium": 0.27193683755047837,
+                "ap_large": null
+              }
+            },
+            "images": 47,
+            "detections": 13606
+          }
+        }
+      },
+      "worst_cases": [
+        {
+          "file_name": "val_010_p012_png.rf.efa2fb7e205ff300977e40136e24d613.jpg",
+          "group": "scan",
+          "macro_f1": 0.07142857142857142,
+          "fp": 2,
+          "fn": 41,
+          "alternative_count_error": 30
+        },
+        {
+          "file_name": "IMG_2913_HEIC_jpg.rf.6eed12118a0f0e65eafb83f0e0d149c3.jpg",
+          "group": "phone",
+          "macro_f1": 0.3298368298368298,
+          "fp": 6,
+          "fn": 36,
+          "alternative_count_error": 20
+        },
+        {
+          "file_name": "val_005_p010_png.rf.81d653437256c0b1ebf87360b7e5a129.jpg",
+          "group": "scan",
+          "macro_f1": 0.06896551724137931,
+          "fp": 6,
+          "fn": 31,
+          "alternative_count_error": 17
+        },
+        {
+          "file_name": "val_008_p009_png.rf.8199bd88d7e767f5aea993aa25b158c4.jpg",
+          "group": "scan",
+          "macro_f1": 0.14285714285714288,
+          "fp": 2,
+          "fn": 33,
+          "alternative_count_error": 25
+        },
+        {
+          "file_name": "IMG_2924_HEIC_jpg.rf.900c3d9e932e3de14bd1ce3948bbeeaf.jpg",
+          "group": "phone",
+          "macro_f1": 0.28095238095238095,
+          "fp": 9,
+          "fn": 24,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "val_002_p002_png.rf.08e51d7900ed3c42c58335dd908459a2.jpg",
+          "group": "scan",
+          "macro_f1": 0.3869047619047619,
+          "fp": 6,
+          "fn": 26,
+          "alternative_count_error": 18
+        },
+        {
+          "file_name": "val_011_p002_png.rf.14bb0a51ab46d918e6e1a267472d75ef.jpg",
+          "group": "scan",
+          "macro_f1": 0.0,
+          "fp": 2,
+          "fn": 29,
+          "alternative_count_error": 20
+        },
+        {
+          "file_name": "val_006_p026_png.rf.4925558d242e84e78eea48f44c6d5ab5.jpg",
+          "group": "scan",
+          "macro_f1": 0.39243498817966904,
+          "fp": 7,
+          "fn": 23,
+          "alternative_count_error": 7
+        },
+        {
+          "file_name": "IMG_2910_HEIC_jpg.rf.10993d7330059d69f97b89c25e200b83.jpg",
+          "group": "phone",
+          "macro_f1": 0.3527131782945737,
+          "fp": 6,
+          "fn": 23,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "val_005_p004_png.rf.ae76bc93f9b9a85574a76093bb4d0ade.jpg",
+          "group": "scan",
+          "macro_f1": 0.31875,
+          "fp": 15,
+          "fn": 13,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "val_001_p001_png.rf.b0d83cc80b9eb73e507690e96e29e631.jpg",
+          "group": "scan",
+          "macro_f1": 0.5673076923076923,
+          "fp": 13,
+          "fn": 15,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "val_005_p007_png.rf.8c42917fc7940e4929d65bfb8525883c.jpg",
+          "group": "scan",
+          "macro_f1": 0.10416666666666667,
+          "fp": 3,
+          "fn": 23,
+          "alternative_count_error": 13
+        },
+        {
+          "file_name": "val_008_p003_png.rf.d8eeb9868c828a13c585bf8c28d20970.jpg",
+          "group": "scan",
+          "macro_f1": 0.17142857142857143,
+          "fp": 7,
+          "fn": 19,
+          "alternative_count_error": 12
+        },
+        {
+          "file_name": "val_002_p001_png.rf.c127c5b6718509e1d7a5018fb90396db.jpg",
+          "group": "scan",
+          "macro_f1": 0.4433497536945813,
+          "fp": 7,
+          "fn": 18,
+          "alternative_count_error": 9
+        },
+        {
+          "file_name": "val_013_p032_png.rf.85107b1be92f0e1a65f730749b9e4fcd.jpg",
+          "group": "scan",
+          "macro_f1": 0.18333333333333335,
+          "fp": 4,
+          "fn": 19,
+          "alternative_count_error": 12
+        },
+        {
+          "file_name": "val_002_p004_png.rf.abc2eaa14a94dc497a3d133799746b0e.jpg",
+          "group": "scan",
+          "macro_f1": 0.4642857142857143,
+          "fp": 1,
+          "fn": 21,
+          "alternative_count_error": 19
+        },
+        {
+          "file_name": "IMG_2923_HEIC_jpg.rf.89b42101082eb1875353e119e45a6da0.jpg",
+          "group": "phone",
+          "macro_f1": 0.6578341013824884,
+          "fp": 21,
+          "fn": 1,
+          "alternative_count_error": 17
+        },
+        {
+          "file_name": "val_014_p007_png.rf.36ac492c4dd6b6b7ebf499b3d20b52de.jpg",
+          "group": "scan",
+          "macro_f1": 0.5508658008658008,
+          "fp": 7,
+          "fn": 15,
+          "alternative_count_error": 9
+        },
+        {
+          "file_name": "val_006_p004_png.rf.1435d003df4c4d4f3366abf022b807ca.jpg",
+          "group": "scan",
+          "macro_f1": 0.125,
+          "fp": 1,
+          "fn": 20,
+          "alternative_count_error": 15
+        },
+        {
+          "file_name": "val_014_p003_png.rf.762b9194db2f6ed8795b8798a99195d9.jpg",
+          "group": "scan",
+          "macro_f1": 0.3291666666666667,
+          "fp": 9,
+          "fn": 12,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_010_p002_png.rf.e8b394747e741ab61ac62d0eacd0e3cb.jpg",
+          "group": "scan",
+          "macro_f1": 0.2678571428571429,
+          "fp": 1,
+          "fn": 19,
+          "alternative_count_error": 15
+        },
+        {
+          "file_name": "val_010_p018_png.rf.6d3b472b714b50c6c894fa56f85b8c3f.jpg",
+          "group": "scan",
+          "macro_f1": 0.16666666666666666,
+          "fp": 0,
+          "fn": 20,
+          "alternative_count_error": 15
+        },
+        {
+          "file_name": "IMG_2883_HEIC_jpg.rf.a3b9f8736c308b3e39cce3fc17e79048.jpg",
+          "group": "phone",
+          "macro_f1": 0.756021756021756,
+          "fp": 10,
+          "fn": 10,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "val_001_p002_png.rf.bb790a3581711485839b57e343ff1576.jpg",
+          "group": "scan",
+          "macro_f1": 0.5642857142857143,
+          "fp": 9,
+          "fn": 11,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_011_p016_png.rf.7c57f4c0350de92554aeb3434213380d.jpg",
+          "group": "scan",
+          "macro_f1": 0.30000000000000004,
+          "fp": 1,
+          "fn": 18,
+          "alternative_count_error": 15
+        },
+        {
+          "file_name": "IMG_2888_HEIC_jpg.rf.343eb44a32f5dcab170d1317eb317f67.jpg",
+          "group": "phone",
+          "macro_f1": 0.3257575757575758,
+          "fp": 5,
+          "fn": 12,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_014_p006_png.rf.fc541ceac5d3df8e8bdd575ae08ca1ad.jpg",
+          "group": "scan",
+          "macro_f1": 0.6791666666666667,
+          "fp": 6,
+          "fn": 10,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_008_p022_png.rf.7b09b8c4803bc4f56a93d7b941130ab5.jpg",
+          "group": "scan",
+          "macro_f1": 0.5166666666666666,
+          "fp": 8,
+          "fn": 8,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_021_p018_png.rf.870734a34e0d35e3155a852a5c2e291a.jpg",
+          "group": "scan",
+          "macro_f1": 0.46666666666666673,
+          "fp": 0,
+          "fn": 15,
+          "alternative_count_error": 13
+        },
+        {
+          "file_name": "val_021_p011_png.rf.600b2b58bbe33fdd4ae50116de43a2f5.jpg",
+          "group": "scan",
+          "macro_f1": 0.5416666666666666,
+          "fp": 11,
+          "fn": 4,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2909_HEIC_jpg.rf.82220ce7a6d04c61326148a312da144c.jpg",
+          "group": "phone",
+          "macro_f1": 0.38333333333333336,
+          "fp": 6,
+          "fn": 9,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "val_011_p027_png.rf.4613d9ebef61c12091e17876615755d1.jpg",
+          "group": "scan",
+          "macro_f1": 0.5315789473684212,
+          "fp": 2,
+          "fn": 12,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "IMG_2892_HEIC_jpg.rf.0b4d5fc6d1cb85d827ca475654e8f5b8.jpg",
+          "group": "phone",
+          "macro_f1": 0.7202764976958527,
+          "fp": 9,
+          "fn": 5,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "IMG_2893_HEIC_jpg.rf.718a9b189035e657b1b30d4d6faa6d15.jpg",
+          "group": "phone",
+          "macro_f1": 0.7124999999999999,
+          "fp": 5,
+          "fn": 9,
+          "alternative_count_error": 5
+        },
+        {
+          "file_name": "val_020_p001_png.rf.8cf504af53ec1053a506322f9f4433d5.jpg",
+          "group": "scan",
+          "macro_f1": 0.2720588235294118,
+          "fp": 6,
+          "fn": 8,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2891_HEIC_jpg.rf.3ad5d00732008c9f1957b545c787a698.jpg",
+          "group": "phone",
+          "macro_f1": 0.40555555555555556,
+          "fp": 7,
+          "fn": 7,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_018_p014_png.rf.6a917330504fad205835aee07128c947.jpg",
+          "group": "scan",
+          "macro_f1": 0.39047619047619053,
+          "fp": 2,
+          "fn": 11,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "IMG_2912_HEIC_jpg.rf.f2972a21671b9837c956504553349273.jpg",
+          "group": "phone",
+          "macro_f1": 0.7525252525252525,
+          "fp": 7,
+          "fn": 6,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2885_HEIC_jpg.rf.0ed18f9d36bc5a0480cd8a557b5337ae.jpg",
+          "group": "phone",
+          "macro_f1": 0.8418026418026419,
+          "fp": 6,
+          "fn": 7,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "val_020_p016_png.rf.15f0e4b1e86194c7a98c336f4e97fdd9.jpg",
+          "group": "scan",
+          "macro_f1": 0.3333333333333333,
+          "fp": 0,
+          "fn": 12,
+          "alternative_count_error": 10
+        },
+        {
+          "file_name": "IMG_2886_HEIC_jpg.rf.9081e67b62bc99b299e62669dd744c49.jpg",
+          "group": "phone",
+          "macro_f1": 0.5,
+          "fp": 5,
+          "fn": 7,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2908_HEIC_jpg.rf.03dce64b5f4464f6627de778ece42b4c.jpg",
+          "group": "phone",
+          "macro_f1": 0.5476190476190477,
+          "fp": 3,
+          "fn": 8,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "val_001_p003_png.rf.b699233ad11e974298edbdf127348923.jpg",
+          "group": "scan",
+          "macro_f1": 0.6723946784922394,
+          "fp": 1,
+          "fn": 9,
+          "alternative_count_error": 9
+        },
+        {
+          "file_name": "val_018_p009_png.rf.38742378dac3a6033bdbae9c22e867fa.jpg",
+          "group": "scan",
+          "macro_f1": 0.45833333333333326,
+          "fp": 1,
+          "fn": 9,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "val_018_p015_png.rf.74eb04a0e3d23f626f2868e5281c8455.jpg",
+          "group": "scan",
+          "macro_f1": 0.5571428571428572,
+          "fp": 0,
+          "fn": 10,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "IMG_2890_HEIC_jpg.rf.119bf9f4430ab938f6075f4c74f46007.jpg",
+          "group": "phone",
+          "macro_f1": 0.6698717948717949,
+          "fp": 4,
+          "fn": 6,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2915_HEIC_jpg.rf.a36c97546ccb38dc773e13336a0b4d27.jpg",
+          "group": "phone",
+          "macro_f1": 0.7916666666666666,
+          "fp": 9,
+          "fn": 0,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "val_021_p010_png.rf.fe6705adab7991c5ba9e8fafe2c13de3.jpg",
+          "group": "scan",
+          "macro_f1": 0.2916666666666667,
+          "fp": 2,
+          "fn": 7,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2918_HEIC_jpg.rf.f8a1385b9c689ea7ec27e3d04bd9746c.jpg",
+          "group": "phone",
+          "macro_f1": 0.8915584415584417,
+          "fp": 6,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_019_p013_png.rf.bc834b41f63a60797821ffb701735151.jpg",
+          "group": "scan",
+          "macro_f1": 0.5452380952380952,
+          "fp": 2,
+          "fn": 6,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2904_HEIC_jpg.rf.5a917ed7cf1a3ade7c969454d6266ef9.jpg",
+          "group": "phone",
+          "macro_f1": 0.8036616161616161,
+          "fp": 4,
+          "fn": 4,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_017_p006_png.rf.a161346faa04a890294e709ac473f905.jpg",
+          "group": "scan",
+          "macro_f1": 0.22222222222222224,
+          "fp": 5,
+          "fn": 3,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2920_HEIC_jpg.rf.a4cd4e957682c7c5c80b8895bb5e8f12.jpg",
+          "group": "phone",
+          "macro_f1": 0.4642857142857143,
+          "fp": 1,
+          "fn": 6,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_015_p013_png.rf.84a1992d7cd0c07f6f23518ce8e7338e.jpg",
+          "group": "scan",
+          "macro_f1": 0.7616666666666666,
+          "fp": 4,
+          "fn": 3,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_007_p018_png.rf.3c7a6793aa1e5b4d706a827e2b7e3eed.jpg",
+          "group": "scan",
+          "macro_f1": 0.41666666666666663,
+          "fp": 3,
+          "fn": 4,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_020_p007_png.rf.91929d3a9c54514dfe440410ca5c2ca5.jpg",
+          "group": "scan",
+          "macro_f1": 0.25,
+          "fp": 0,
+          "fn": 6,
+          "alternative_count_error": 5
+        },
+        {
+          "file_name": "val_016_p012_png.rf.a4a6cae43f6e904f204e3d7d51b85673.jpg",
+          "group": "scan",
+          "macro_f1": 0.41666666666666663,
+          "fp": 2,
+          "fn": 4,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "IMG_2921_HEIC_jpg.rf.c76e0864ba5c10a402a2a7d2b460d43f.jpg",
+          "group": "phone",
+          "macro_f1": 0.9080882352941176,
+          "fp": 4,
+          "fn": 2,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2905_HEIC_jpg.rf.0700cf20dac670dbb78c423b7ed5ec9e.jpg",
+          "group": "phone",
+          "macro_f1": 0.8194444444444444,
+          "fp": 4,
+          "fn": 2,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2911_HEIC_jpg.rf.cf758d499a166f845d5d9df4de30b238.jpg",
+          "group": "phone",
+          "macro_f1": 0.5892857142857143,
+          "fp": 1,
+          "fn": 5,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2887_HEIC_jpg.rf.ffe01169fd428fc798f399f4ff81a9c9.jpg",
+          "group": "phone",
+          "macro_f1": 0.7042857142857143,
+          "fp": 3,
+          "fn": 3,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_019_p003_png.rf.8a2f519fc607afd8c9514ad5db063201.jpg",
+          "group": "scan",
+          "macro_f1": 0.35416666666666663,
+          "fp": 3,
+          "fn": 3,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2914_HEIC_jpg.rf.098d30670074f6ba867c548741fa35c8.jpg",
+          "group": "phone",
+          "macro_f1": 0.830952380952381,
+          "fp": 5,
+          "fn": 1,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2902_HEIC_jpg.rf.26a04c40b556c59a9a72d65e8b4062f1.jpg",
+          "group": "phone",
+          "macro_f1": 0.7941666666666667,
+          "fp": 3,
+          "fn": 3,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "val_006_p010_png.rf.3a2d014042cbb1be377c92c3982f0031.jpg",
+          "group": "scan",
+          "macro_f1": 0.5,
+          "fp": 0,
+          "fn": 5,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "val_016_p020_png.rf.3e101fddad8b480d0df79000f4ff76f1.jpg",
+          "group": "scan",
+          "macro_f1": 0.8166666666666667,
+          "fp": 2,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2894_HEIC_jpg.rf.68ec954e40c25b2a56a981ed90541509.jpg",
+          "group": "phone",
+          "macro_f1": 0.8816770186335403,
+          "fp": 2,
+          "fn": 3,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2889_HEIC_jpg.rf.cddd20166d42051eef44f5943536c75b.jpg",
+          "group": "phone",
+          "macro_f1": 0.5,
+          "fp": 1,
+          "fn": 4,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "val_016_p021_png.rf.878b0b1f4b6f37e00486bdcb604319e0.jpg",
+          "group": "scan",
+          "macro_f1": 0.6,
+          "fp": 0,
+          "fn": 4,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2884_HEIC_jpg.rf.a3d77e47730b575a0be1cb3ec4204b39.jpg",
+          "group": "phone",
+          "macro_f1": 0.8472222222222222,
+          "fp": 3,
+          "fn": 1,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2917_HEIC_jpg.rf.bb3c5d3596c019f8aff0982e3ef838e3.jpg",
+          "group": "phone",
+          "macro_f1": 0.8974358974358974,
+          "fp": 3,
+          "fn": 1,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_019_p016_png.rf.c67126ccc3c05c914ddbc8b49f8e4c7f.jpg",
+          "group": "scan",
+          "macro_f1": 0.8392857142857143,
+          "fp": 1,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_017_p019_png.rf.b8e562db6a4ae23ec8d8cffff2e900e5.jpg",
+          "group": "scan",
+          "macro_f1": 0.7222222222222222,
+          "fp": 3,
+          "fn": 1,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2907_HEIC_jpg.rf.6402ab15998838e3e521f7535ce7d692.jpg",
+          "group": "phone",
+          "macro_f1": 0.9495798319327731,
+          "fp": 2,
+          "fn": 1,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_015_p001_png.rf.63258ebdbc7be042ca814d3ca53a172b.jpg",
+          "group": "scan",
+          "macro_f1": 0.5,
+          "fp": 1,
+          "fn": 2,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2882_HEIC_jpg.rf.2c36261fce632ddff171bec7fe652398.jpg",
+          "group": "phone",
+          "macro_f1": 0.8928571428571429,
+          "fp": 3,
+          "fn": 0,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2906_HEIC_jpg.rf.bb2de6b9aa45b7338d3758bdc50e7ffa.jpg",
+          "group": "phone",
+          "macro_f1": 0.9019607843137255,
+          "fp": 1,
+          "fn": 1,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_017_p014_png.rf.34b0d4729d5909027c5713be42905996.jpg",
+          "group": "scan",
+          "macro_f1": 0.9,
+          "fp": 0,
+          "fn": 2,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2916_HEIC_jpg.rf.95f9e611ab09dcc6f2aabc40d35782db.jpg",
+          "group": "phone",
+          "macro_f1": 0.875,
+          "fp": 1,
+          "fn": 1,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2922_HEIC_jpg.rf.b913d26e544328dd53e00b2a69853872.jpg",
+          "group": "phone",
+          "macro_f1": 0.875,
+          "fp": 1,
+          "fn": 1,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "val_015_p015_png.rf.0ffcf844c6723772b92b256afaefc877.jpg",
+          "group": "scan",
+          "macro_f1": 0.9166666666666666,
+          "fp": 0,
+          "fn": 1,
+          "alternative_count_error": 0
+        }
+      ],
+      "image_scores": [
+        {
+          "file_name": "IMG_2883_HEIC_jpg.rf.a3b9f8736c308b3e39cce3fc17e79048.jpg",
+          "group": "phone",
+          "macro_f1": 0.756021756021756,
+          "fp": 10,
+          "fn": 10,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "val_001_p001_png.rf.b0d83cc80b9eb73e507690e96e29e631.jpg",
+          "group": "scan",
+          "macro_f1": 0.5673076923076923,
+          "fp": 13,
+          "fn": 15,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "val_002_p004_png.rf.abc2eaa14a94dc497a3d133799746b0e.jpg",
+          "group": "scan",
+          "macro_f1": 0.4642857142857143,
+          "fp": 1,
+          "fn": 21,
+          "alternative_count_error": 19
+        },
+        {
+          "file_name": "val_011_p002_png.rf.14bb0a51ab46d918e6e1a267472d75ef.jpg",
+          "group": "scan",
+          "macro_f1": 0.0,
+          "fp": 2,
+          "fn": 29,
+          "alternative_count_error": 20
+        },
+        {
+          "file_name": "IMG_2909_HEIC_jpg.rf.82220ce7a6d04c61326148a312da144c.jpg",
+          "group": "phone",
+          "macro_f1": 0.38333333333333336,
+          "fp": 6,
+          "fn": 9,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "val_014_p003_png.rf.762b9194db2f6ed8795b8798a99195d9.jpg",
+          "group": "scan",
+          "macro_f1": 0.3291666666666667,
+          "fp": 9,
+          "fn": 12,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_013_p032_png.rf.85107b1be92f0e1a65f730749b9e4fcd.jpg",
+          "group": "scan",
+          "macro_f1": 0.18333333333333335,
+          "fp": 4,
+          "fn": 19,
+          "alternative_count_error": 12
+        },
+        {
+          "file_name": "val_008_p003_png.rf.d8eeb9868c828a13c585bf8c28d20970.jpg",
+          "group": "scan",
+          "macro_f1": 0.17142857142857143,
+          "fp": 7,
+          "fn": 19,
+          "alternative_count_error": 12
+        },
+        {
+          "file_name": "val_018_p014_png.rf.6a917330504fad205835aee07128c947.jpg",
+          "group": "scan",
+          "macro_f1": 0.39047619047619053,
+          "fp": 2,
+          "fn": 11,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "val_006_p010_png.rf.3a2d014042cbb1be377c92c3982f0031.jpg",
+          "group": "scan",
+          "macro_f1": 0.5,
+          "fp": 0,
+          "fn": 5,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2908_HEIC_jpg.rf.03dce64b5f4464f6627de778ece42b4c.jpg",
+          "group": "phone",
+          "macro_f1": 0.5476190476190477,
+          "fp": 3,
+          "fn": 8,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "IMG_2889_HEIC_jpg.rf.cddd20166d42051eef44f5943536c75b.jpg",
+          "group": "phone",
+          "macro_f1": 0.5,
+          "fp": 1,
+          "fn": 4,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2893_HEIC_jpg.rf.718a9b189035e657b1b30d4d6faa6d15.jpg",
+          "group": "phone",
+          "macro_f1": 0.7124999999999999,
+          "fp": 5,
+          "fn": 9,
+          "alternative_count_error": 5
+        },
+        {
+          "file_name": "val_011_p027_png.rf.4613d9ebef61c12091e17876615755d1.jpg",
+          "group": "scan",
+          "macro_f1": 0.5315789473684212,
+          "fp": 2,
+          "fn": 12,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "val_015_p015_png.rf.0ffcf844c6723772b92b256afaefc877.jpg",
+          "group": "scan",
+          "macro_f1": 0.9166666666666666,
+          "fp": 0,
+          "fn": 1,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2918_HEIC_jpg.rf.f8a1385b9c689ea7ec27e3d04bd9746c.jpg",
+          "group": "phone",
+          "macro_f1": 0.8915584415584417,
+          "fp": 6,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2906_HEIC_jpg.rf.bb2de6b9aa45b7338d3758bdc50e7ffa.jpg",
+          "group": "phone",
+          "macro_f1": 0.9019607843137255,
+          "fp": 1,
+          "fn": 1,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2885_HEIC_jpg.rf.0ed18f9d36bc5a0480cd8a557b5337ae.jpg",
+          "group": "phone",
+          "macro_f1": 0.8418026418026419,
+          "fp": 6,
+          "fn": 7,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "val_008_p022_png.rf.7b09b8c4803bc4f56a93d7b941130ab5.jpg",
+          "group": "scan",
+          "macro_f1": 0.5166666666666666,
+          "fp": 8,
+          "fn": 8,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_006_p026_png.rf.4925558d242e84e78eea48f44c6d5ab5.jpg",
+          "group": "scan",
+          "macro_f1": 0.39243498817966904,
+          "fp": 7,
+          "fn": 23,
+          "alternative_count_error": 7
+        },
+        {
+          "file_name": "IMG_2921_HEIC_jpg.rf.c76e0864ba5c10a402a2a7d2b460d43f.jpg",
+          "group": "phone",
+          "macro_f1": 0.9080882352941176,
+          "fp": 4,
+          "fn": 2,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_017_p019_png.rf.b8e562db6a4ae23ec8d8cffff2e900e5.jpg",
+          "group": "scan",
+          "macro_f1": 0.7222222222222222,
+          "fp": 3,
+          "fn": 1,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2887_HEIC_jpg.rf.ffe01169fd428fc798f399f4ff81a9c9.jpg",
+          "group": "phone",
+          "macro_f1": 0.7042857142857143,
+          "fp": 3,
+          "fn": 3,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_014_p007_png.rf.36ac492c4dd6b6b7ebf499b3d20b52de.jpg",
+          "group": "scan",
+          "macro_f1": 0.5508658008658008,
+          "fp": 7,
+          "fn": 15,
+          "alternative_count_error": 9
+        },
+        {
+          "file_name": "val_016_p012_png.rf.a4a6cae43f6e904f204e3d7d51b85673.jpg",
+          "group": "scan",
+          "macro_f1": 0.41666666666666663,
+          "fp": 2,
+          "fn": 4,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "val_015_p013_png.rf.84a1992d7cd0c07f6f23518ce8e7338e.jpg",
+          "group": "scan",
+          "macro_f1": 0.7616666666666666,
+          "fp": 4,
+          "fn": 3,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_019_p003_png.rf.8a2f519fc607afd8c9514ad5db063201.jpg",
+          "group": "scan",
+          "macro_f1": 0.35416666666666663,
+          "fp": 3,
+          "fn": 3,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_014_p006_png.rf.fc541ceac5d3df8e8bdd575ae08ca1ad.jpg",
+          "group": "scan",
+          "macro_f1": 0.6791666666666667,
+          "fp": 6,
+          "fn": 10,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2923_HEIC_jpg.rf.89b42101082eb1875353e119e45a6da0.jpg",
+          "group": "phone",
+          "macro_f1": 0.6578341013824884,
+          "fp": 21,
+          "fn": 1,
+          "alternative_count_error": 17
+        },
+        {
+          "file_name": "IMG_2892_HEIC_jpg.rf.0b4d5fc6d1cb85d827ca475654e8f5b8.jpg",
+          "group": "phone",
+          "macro_f1": 0.7202764976958527,
+          "fp": 9,
+          "fn": 5,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "IMG_2905_HEIC_jpg.rf.0700cf20dac670dbb78c423b7ed5ec9e.jpg",
+          "group": "phone",
+          "macro_f1": 0.8194444444444444,
+          "fp": 4,
+          "fn": 2,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_018_p009_png.rf.38742378dac3a6033bdbae9c22e867fa.jpg",
+          "group": "scan",
+          "macro_f1": 0.45833333333333326,
+          "fp": 1,
+          "fn": 9,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "IMG_2913_HEIC_jpg.rf.6eed12118a0f0e65eafb83f0e0d149c3.jpg",
+          "group": "phone",
+          "macro_f1": 0.3298368298368298,
+          "fp": 6,
+          "fn": 36,
+          "alternative_count_error": 20
+        },
+        {
+          "file_name": "val_005_p007_png.rf.8c42917fc7940e4929d65bfb8525883c.jpg",
+          "group": "scan",
+          "macro_f1": 0.10416666666666667,
+          "fp": 3,
+          "fn": 23,
+          "alternative_count_error": 13
+        },
+        {
+          "file_name": "IMG_2915_HEIC_jpg.rf.a36c97546ccb38dc773e13336a0b4d27.jpg",
+          "group": "phone",
+          "macro_f1": 0.7916666666666666,
+          "fp": 9,
+          "fn": 0,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "IMG_2924_HEIC_jpg.rf.900c3d9e932e3de14bd1ce3948bbeeaf.jpg",
+          "group": "phone",
+          "macro_f1": 0.28095238095238095,
+          "fp": 9,
+          "fn": 24,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "val_016_p020_png.rf.3e101fddad8b480d0df79000f4ff76f1.jpg",
+          "group": "scan",
+          "macro_f1": 0.8166666666666667,
+          "fp": 2,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_008_p009_png.rf.8199bd88d7e767f5aea993aa25b158c4.jpg",
+          "group": "scan",
+          "macro_f1": 0.14285714285714288,
+          "fp": 2,
+          "fn": 33,
+          "alternative_count_error": 25
+        },
+        {
+          "file_name": "val_002_p001_png.rf.c127c5b6718509e1d7a5018fb90396db.jpg",
+          "group": "scan",
+          "macro_f1": 0.4433497536945813,
+          "fp": 7,
+          "fn": 18,
+          "alternative_count_error": 9
+        },
+        {
+          "file_name": "val_015_p001_png.rf.63258ebdbc7be042ca814d3ca53a172b.jpg",
+          "group": "scan",
+          "macro_f1": 0.5,
+          "fp": 1,
+          "fn": 2,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "val_005_p004_png.rf.ae76bc93f9b9a85574a76093bb4d0ade.jpg",
+          "group": "scan",
+          "macro_f1": 0.31875,
+          "fp": 15,
+          "fn": 13,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "val_021_p010_png.rf.fe6705adab7991c5ba9e8fafe2c13de3.jpg",
+          "group": "scan",
+          "macro_f1": 0.2916666666666667,
+          "fp": 2,
+          "fn": 7,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "val_020_p001_png.rf.8cf504af53ec1053a506322f9f4433d5.jpg",
+          "group": "scan",
+          "macro_f1": 0.2720588235294118,
+          "fp": 6,
+          "fn": 8,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2882_HEIC_jpg.rf.2c36261fce632ddff171bec7fe652398.jpg",
+          "group": "phone",
+          "macro_f1": 0.8928571428571429,
+          "fp": 3,
+          "fn": 0,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2890_HEIC_jpg.rf.119bf9f4430ab938f6075f4c74f46007.jpg",
+          "group": "phone",
+          "macro_f1": 0.6698717948717949,
+          "fp": 4,
+          "fn": 6,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_010_p012_png.rf.efa2fb7e205ff300977e40136e24d613.jpg",
+          "group": "scan",
+          "macro_f1": 0.07142857142857142,
+          "fp": 2,
+          "fn": 41,
+          "alternative_count_error": 30
+        },
+        {
+          "file_name": "val_001_p002_png.rf.bb790a3581711485839b57e343ff1576.jpg",
+          "group": "scan",
+          "macro_f1": 0.5642857142857143,
+          "fp": 9,
+          "fn": 11,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2891_HEIC_jpg.rf.3ad5d00732008c9f1957b545c787a698.jpg",
+          "group": "phone",
+          "macro_f1": 0.40555555555555556,
+          "fp": 7,
+          "fn": 7,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_007_p018_png.rf.3c7a6793aa1e5b4d706a827e2b7e3eed.jpg",
+          "group": "scan",
+          "macro_f1": 0.41666666666666663,
+          "fp": 3,
+          "fn": 4,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_010_p002_png.rf.e8b394747e741ab61ac62d0eacd0e3cb.jpg",
+          "group": "scan",
+          "macro_f1": 0.2678571428571429,
+          "fp": 1,
+          "fn": 19,
+          "alternative_count_error": 15
+        },
+        {
+          "file_name": "val_010_p018_png.rf.6d3b472b714b50c6c894fa56f85b8c3f.jpg",
+          "group": "scan",
+          "macro_f1": 0.16666666666666666,
+          "fp": 0,
+          "fn": 20,
+          "alternative_count_error": 15
+        },
+        {
+          "file_name": "IMG_2886_HEIC_jpg.rf.9081e67b62bc99b299e62669dd744c49.jpg",
+          "group": "phone",
+          "macro_f1": 0.5,
+          "fp": 5,
+          "fn": 7,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "val_016_p021_png.rf.878b0b1f4b6f37e00486bdcb604319e0.jpg",
+          "group": "scan",
+          "macro_f1": 0.6,
+          "fp": 0,
+          "fn": 4,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2907_HEIC_jpg.rf.6402ab15998838e3e521f7535ce7d692.jpg",
+          "group": "phone",
+          "macro_f1": 0.9495798319327731,
+          "fp": 2,
+          "fn": 1,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2884_HEIC_jpg.rf.a3d77e47730b575a0be1cb3ec4204b39.jpg",
+          "group": "phone",
+          "macro_f1": 0.8472222222222222,
+          "fp": 3,
+          "fn": 1,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2914_HEIC_jpg.rf.098d30670074f6ba867c548741fa35c8.jpg",
+          "group": "phone",
+          "macro_f1": 0.830952380952381,
+          "fp": 5,
+          "fn": 1,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2894_HEIC_jpg.rf.68ec954e40c25b2a56a981ed90541509.jpg",
+          "group": "phone",
+          "macro_f1": 0.8816770186335403,
+          "fp": 2,
+          "fn": 3,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2911_HEIC_jpg.rf.cf758d499a166f845d5d9df4de30b238.jpg",
+          "group": "phone",
+          "macro_f1": 0.5892857142857143,
+          "fp": 1,
+          "fn": 5,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_011_p016_png.rf.7c57f4c0350de92554aeb3434213380d.jpg",
+          "group": "scan",
+          "macro_f1": 0.30000000000000004,
+          "fp": 1,
+          "fn": 18,
+          "alternative_count_error": 15
+        },
+        {
+          "file_name": "IMG_2910_HEIC_jpg.rf.10993d7330059d69f97b89c25e200b83.jpg",
+          "group": "phone",
+          "macro_f1": 0.3527131782945737,
+          "fp": 6,
+          "fn": 23,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "IMG_2916_HEIC_jpg.rf.95f9e611ab09dcc6f2aabc40d35782db.jpg",
+          "group": "phone",
+          "macro_f1": 0.875,
+          "fp": 1,
+          "fn": 1,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2922_HEIC_jpg.rf.b913d26e544328dd53e00b2a69853872.jpg",
+          "group": "phone",
+          "macro_f1": 0.875,
+          "fp": 1,
+          "fn": 1,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "val_021_p018_png.rf.870734a34e0d35e3155a852a5c2e291a.jpg",
+          "group": "scan",
+          "macro_f1": 0.46666666666666673,
+          "fp": 0,
+          "fn": 15,
+          "alternative_count_error": 13
+        },
+        {
+          "file_name": "val_017_p006_png.rf.a161346faa04a890294e709ac473f905.jpg",
+          "group": "scan",
+          "macro_f1": 0.22222222222222224,
+          "fp": 5,
+          "fn": 3,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "val_018_p015_png.rf.74eb04a0e3d23f626f2868e5281c8455.jpg",
+          "group": "scan",
+          "macro_f1": 0.5571428571428572,
+          "fp": 0,
+          "fn": 10,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "IMG_2888_HEIC_jpg.rf.343eb44a32f5dcab170d1317eb317f67.jpg",
+          "group": "phone",
+          "macro_f1": 0.3257575757575758,
+          "fp": 5,
+          "fn": 12,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_001_p003_png.rf.b699233ad11e974298edbdf127348923.jpg",
+          "group": "scan",
+          "macro_f1": 0.6723946784922394,
+          "fp": 1,
+          "fn": 9,
+          "alternative_count_error": 9
+        },
+        {
+          "file_name": "val_005_p010_png.rf.81d653437256c0b1ebf87360b7e5a129.jpg",
+          "group": "scan",
+          "macro_f1": 0.06896551724137931,
+          "fp": 6,
+          "fn": 31,
+          "alternative_count_error": 17
+        },
+        {
+          "file_name": "val_019_p013_png.rf.bc834b41f63a60797821ffb701735151.jpg",
+          "group": "scan",
+          "macro_f1": 0.5452380952380952,
+          "fp": 2,
+          "fn": 6,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2902_HEIC_jpg.rf.26a04c40b556c59a9a72d65e8b4062f1.jpg",
+          "group": "phone",
+          "macro_f1": 0.7941666666666667,
+          "fp": 3,
+          "fn": 3,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "val_020_p007_png.rf.91929d3a9c54514dfe440410ca5c2ca5.jpg",
+          "group": "scan",
+          "macro_f1": 0.25,
+          "fp": 0,
+          "fn": 6,
+          "alternative_count_error": 5
+        },
+        {
+          "file_name": "IMG_2912_HEIC_jpg.rf.f2972a21671b9837c956504553349273.jpg",
+          "group": "phone",
+          "macro_f1": 0.7525252525252525,
+          "fp": 7,
+          "fn": 6,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2917_HEIC_jpg.rf.bb3c5d3596c019f8aff0982e3ef838e3.jpg",
+          "group": "phone",
+          "macro_f1": 0.8974358974358974,
+          "fp": 3,
+          "fn": 1,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2920_HEIC_jpg.rf.a4cd4e957682c7c5c80b8895bb5e8f12.jpg",
+          "group": "phone",
+          "macro_f1": 0.4642857142857143,
+          "fp": 1,
+          "fn": 6,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_021_p011_png.rf.600b2b58bbe33fdd4ae50116de43a2f5.jpg",
+          "group": "scan",
+          "macro_f1": 0.5416666666666666,
+          "fp": 11,
+          "fn": 4,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_019_p016_png.rf.c67126ccc3c05c914ddbc8b49f8e4c7f.jpg",
+          "group": "scan",
+          "macro_f1": 0.8392857142857143,
+          "fp": 1,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "val_006_p004_png.rf.1435d003df4c4d4f3366abf022b807ca.jpg",
+          "group": "scan",
+          "macro_f1": 0.125,
+          "fp": 1,
+          "fn": 20,
+          "alternative_count_error": 15
+        },
+        {
+          "file_name": "val_020_p016_png.rf.15f0e4b1e86194c7a98c336f4e97fdd9.jpg",
+          "group": "scan",
+          "macro_f1": 0.3333333333333333,
+          "fp": 0,
+          "fn": 12,
+          "alternative_count_error": 10
+        },
+        {
+          "file_name": "val_017_p014_png.rf.34b0d4729d5909027c5713be42905996.jpg",
+          "group": "scan",
+          "macro_f1": 0.9,
+          "fp": 0,
+          "fn": 2,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "val_002_p002_png.rf.08e51d7900ed3c42c58335dd908459a2.jpg",
+          "group": "scan",
+          "macro_f1": 0.3869047619047619,
+          "fp": 6,
+          "fn": 26,
+          "alternative_count_error": 18
+        },
+        {
+          "file_name": "IMG_2904_HEIC_jpg.rf.5a917ed7cf1a3ade7c969454d6266ef9.jpg",
+          "group": "phone",
+          "macro_f1": 0.8036616161616161,
+          "fp": 4,
+          "fn": 4,
+          "alternative_count_error": 1
+        }
+      ],
+      "coco_official": {
+        "evaluator": "pycocotools.COCOeval",
+        "max_detections_per_image": 500,
+        "map_50_95": 0.32849488818822,
+        "map_50": 0.5602564615462121,
+        "map_75": 0.3232575376969648,
+        "ap_small": 0.0,
+        "ap_medium": 0.2607458386661138,
+        "ap_large": 0.4695278122901285,
+        "ar_1": 0.12348354359858513,
+        "ar_10": 0.4251879036219247,
+        "ar_500": 0.5026171142289193,
+        "ap_50_95_by_class": {
+          "option_marked": 0.23701400717505436,
+          "option_unmarked": 0.30459611109762286,
+          "question_block": 0.4836892972059564,
+          "question_number": 0.28868013727424635
+        },
+        "ap_50_by_class": {
+          "option_marked": 0.5148323630210657,
+          "option_unmarked": 0.6144790925856488,
+          "question_block": 0.6260211081183394,
+          "question_number": 0.4856932824597943
+        },
+        "ap_75_by_class": {
+          "option_marked": 0.18728961888973103,
+          "option_unmarked": 0.2662991498424372,
+          "question_block": 0.5050258740304205,
+          "question_number": 0.3344155080252701
+        },
+        "ap_by_class_and_size": {
+          "option_marked": {
+            "ap_50_95": 0.23701400717505436,
+            "ap_50": 0.5148323630210657,
+            "ap_75": 0.18728961888973103,
+            "ap_small": null,
+            "ap_medium": 0.2212263115829812,
+            "ap_large": 0.2988325354974522
+          },
+          "option_unmarked": {
+            "ap_50_95": 0.30459611109762286,
+            "ap_50": 0.6144790925856488,
+            "ap_75": 0.2662991498424372,
+            "ap_small": null,
+            "ap_medium": 0.2862742362457419,
+            "ap_large": 0.49187565108442877
+          },
+          "question_block": {
+            "ap_50_95": 0.4836892972059564,
+            "ap_50": 0.6260211081183394,
+            "ap_75": 0.5050258740304205,
+            "ap_small": null,
+            "ap_medium": null,
+            "ap_large": 0.487403062578633
+          },
+          "question_number": {
+            "ap_50_95": 0.28868013727424635,
+            "ap_50": 0.4856932824597943,
+            "ap_75": 0.3344155080252701,
+            "ap_small": 0.0,
+            "ap_medium": 0.27473696816961823,
+            "ap_large": 0.6
+          }
+        },
+        "images": 81,
+        "detections": 23303
+      },
+      "mean_inference_seconds_per_image": 0.10977100171626655
+    },
+    "test": {
+      "threshold": 0.2,
+      "iou_threshold": 0.5,
+      "precision": 0.7175,
+      "recall": 0.4241379310344828,
+      "f1": 0.5331269349845201,
+      "macro_f1": 0.5629897950247444,
+      "per_class": {
+        "option_marked": {
+          "tp": 102,
+          "fp": 31,
+          "fn": 178,
+          "precision": 0.7669172932330827,
+          "recall": 0.36428571428571427,
+          "f1": 0.4939467312348668
+        },
+        "option_unmarked": {
+          "tp": 406,
+          "fp": 156,
+          "fn": 752,
+          "precision": 0.7224199288256228,
+          "recall": 0.35060449050086356,
+          "f1": 0.4720930232558139
+        },
+        "question_block": {
+          "tp": 149,
+          "fp": 100,
+          "fn": 147,
+          "precision": 0.5983935742971888,
+          "recall": 0.5033783783783784,
+          "f1": 0.5467889908256881
+        },
+        "question_number": {
+          "tp": 204,
+          "fp": 52,
+          "fn": 92,
+          "precision": 0.796875,
+          "recall": 0.6891891891891891,
+          "f1": 0.7391304347826088
+        }
+      },
+      "tp": 861,
+      "fp": 339,
+      "fn": 1169,
+      "ap_50_by_class": {
+        "option_marked": 0.45668833987352936,
+        "option_unmarked": 0.421525032756833,
+        "question_block": 0.49057758142961677,
+        "question_number": 0.7133996148726904
+      },
+      "ap_50_95_by_class_custom": {
+        "option_marked": 0.2511921540168807,
+        "option_unmarked": 0.1764245158797332,
+        "question_block": 0.34624834634069923,
+        "question_number": 0.1870886643721585
+      },
+      "map_50_custom": 0.5205476422331674,
+      "map_50_95_custom": 0.2402384201523679,
+      "confusion_matrix": [
+        [
+          93,
+          30,
+          0,
+          1,
+          156
+        ],
+        [
+          4,
+          402,
+          0,
+          10,
+          742
+        ],
+        [
+          0,
+          0,
+          149,
+          0,
+          147
+        ],
+        [
+          0,
+          20,
+          0,
+          194,
+          82
+        ],
+        [
+          36,
+          110,
+          100,
+          51,
+          0
+        ]
+      ],
+      "all_objects_correct_image_percent": 0.0,
+      "mean_absolute_alternative_count_error": 9.765432098765432,
+      "images": 81,
+      "group_metrics": {
+        "phone": {
+          "threshold": 0.2,
+          "iou_threshold": 0.5,
+          "precision": 0.803347280334728,
+          "recall": 0.737516005121639,
+          "f1": 0.7690253671562083,
+          "macro_f1": 0.8033811421816317,
+          "per_class": {
+            "option_marked": {
+              "tp": 88,
+              "fp": 9,
+              "fn": 24,
+              "precision": 0.9072164948453608,
+              "recall": 0.7857142857142857,
+              "f1": 0.8421052631578948
+            },
+            "option_unmarked": {
+              "tp": 293,
+              "fp": 81,
+              "fn": 150,
+              "precision": 0.7834224598930482,
+              "recall": 0.6613995485327314,
+              "f1": 0.7172582619339046
+            },
+            "question_block": {
+              "tp": 100,
+              "fp": 34,
+              "fn": 13,
+              "precision": 0.746268656716418,
+              "recall": 0.8849557522123894,
+              "f1": 0.8097165991902835
+            },
+            "question_number": {
+              "tp": 95,
+              "fp": 17,
+              "fn": 18,
+              "precision": 0.8482142857142857,
+              "recall": 0.8407079646017699,
+              "f1": 0.8444444444444443
+            }
+          },
+          "tp": 576,
+          "fp": 141,
+          "fn": 205,
+          "images": 32,
+          "map_50_95_custom": 0.48224570506874687,
+          "coco_official": {
+            "evaluator": "pycocotools.COCOeval",
+            "max_detections_per_image": 500,
+            "map_50_95": 0.48224681957458876,
+            "map_50": 0.834084237041387,
+            "map_75": 0.4184000563828521,
+            "ap_small": null,
+            "ap_medium": 0.3813840615824251,
+            "ap_large": 0.5319630820730614,
+            "ar_1": 0.14069351736379646,
+            "ar_10": 0.5398316905694138,
+            "ar_500": 0.5941180968956632,
+            "ap_50_95_by_class": {
+              "option_marked": 0.5057399173049932,
+              "option_unmarked": 0.3374931407257703,
+              "question_block": 0.7685740660928773,
+              "question_number": 0.3171801541747141
+            },
+            "ap_50_by_class": {
+              "option_marked": 0.8606007174807334,
+              "option_unmarked": 0.7168469471720078,
+              "question_block": 0.8880596307589373,
+              "question_number": 0.8708296527538691
+            },
+            "ap_75_by_class": {
+              "option_marked": 0.5776747757786842,
+              "option_unmarked": 0.2604992636322765,
+              "question_block": 0.7927640372245609,
+              "question_number": 0.0426621488958869
+            },
+            "ap_by_class_and_size": {
+              "option_marked": {
+                "ap_50_95": 0.5057399173049932,
+                "ap_50": 0.8606007174807334,
+                "ap_75": 0.5776747757786842,
+                "ap_small": null,
+                "ap_medium": 0.4894995532387519,
+                "ap_large": 0.5211876088860122
+              },
+              "option_unmarked": {
+                "ap_50_95": 0.3374931407257703,
+                "ap_50": 0.7168469471720078,
+                "ap_75": 0.2604992636322765,
+                "ap_small": null,
+                "ap_medium": 0.33464658027550465,
+                "ap_large": 0.5835103510351035
+              },
+              "question_block": {
+                "ap_50_95": 0.7685740660928773,
+                "ap_50": 0.8880596307589373,
+                "ap_75": 0.7927640372245609,
+                "ap_small": null,
+                "ap_medium": null,
+                "ap_large": 0.7702249469886244
+              },
+              "question_number": {
+                "ap_50_95": 0.3171801541747141,
+                "ap_50": 0.8708296527538691,
+                "ap_75": 0.0426621488958869,
+                "ap_small": null,
+                "ap_medium": 0.3200060512330187,
+                "ap_large": 0.2529294213825052
+              }
+            },
+            "images": 32,
+            "detections": 9112
+          }
+        },
+        "scan": {
+          "threshold": 0.2,
+          "iou_threshold": 0.5,
+          "precision": 0.5900621118012422,
+          "recall": 0.22818254603682947,
+          "f1": 0.32909930715935337,
+          "macro_f1": 0.34576437098953827,
+          "per_class": {
+            "option_marked": {
+              "tp": 14,
+              "fp": 22,
+              "fn": 154,
+              "precision": 0.3888888888888889,
+              "recall": 0.08333333333333333,
+              "f1": 0.1372549019607843
+            },
+            "option_unmarked": {
+              "tp": 113,
+              "fp": 75,
+              "fn": 602,
+              "precision": 0.601063829787234,
+              "recall": 0.15804195804195803,
+              "f1": 0.2502768549280177
+            },
+            "question_block": {
+              "tp": 49,
+              "fp": 66,
+              "fn": 134,
+              "precision": 0.4260869565217391,
+              "recall": 0.2677595628415301,
+              "f1": 0.32885906040268453
+            },
+            "question_number": {
+              "tp": 109,
+              "fp": 35,
+              "fn": 74,
+              "precision": 0.7569444444444444,
+              "recall": 0.5956284153005464,
+              "f1": 0.6666666666666666
+            }
+          },
+          "tp": 285,
+          "fp": 198,
+          "fn": 964,
+          "images": 49,
+          "map_50_95_custom": 0.09122098413004935,
+          "coco_official": {
+            "evaluator": "pycocotools.COCOeval",
+            "max_detections_per_image": 500,
+            "map_50_95": 0.09122453700269254,
+            "map_50": 0.30572410268276307,
+            "map_75": 0.046593582405357936,
+            "ap_small": 0.040594059405940595,
+            "ap_medium": 0.0828189584709457,
+            "ap_large": 0.0865988006353053,
+            "ar_1": 0.0595724801155129,
+            "ar_10": 0.19815663503163503,
+            "ar_500": 0.2830125236785073,
+            "ap_50_95_by_class": {
+              "option_marked": 0.0654092526120166,
+              "option_unmarked": 0.06423906364186512,
+              "question_block": 0.12969174458762361,
+              "question_number": 0.10555808716926475
+            },
+            "ap_50_by_class": {
+              "option_marked": 0.14419767914124473,
+              "option_unmarked": 0.20651081239376334,
+              "question_block": 0.26485397742917766,
+              "question_number": 0.6073339417668665
+            },
+            "ap_75_by_class": {
+              "option_marked": 0.04490079394442878,
+              "option_unmarked": 0.02133106180212367,
+              "question_block": 0.11731220134442237,
+              "question_number": 0.0028302725304569184
+            },
+            "ap_by_class_and_size": {
+              "option_marked": {
+                "ap_50_95": 0.0654092526120166,
+                "ap_50": 0.14419767914124473,
+                "ap_75": 0.04490079394442878,
+                "ap_small": null,
+                "ap_medium": 0.07310089999391206,
+                "ap_large": 0.00044004400440044003
+              },
+              "option_unmarked": {
+                "ap_50_95": 0.06423906364186512,
+                "ap_50": 0.20651081239376334,
+                "ap_75": 0.02133106180212367,
+                "ap_small": null,
+                "ap_medium": 0.06502079280680205,
+                "ap_large": null
+              },
+              "question_block": {
+                "ap_50_95": 0.12969174458762361,
+                "ap_50": 0.26485397742917766,
+                "ap_75": 0.11731220134442237,
+                "ap_small": null,
+                "ap_medium": null,
+                "ap_large": 0.13912911623082314
+              },
+              "question_number": {
+                "ap_50_95": 0.10555808716926475,
+                "ap_50": 0.6073339417668665,
+                "ap_75": 0.0028302725304569184,
+                "ap_small": 0.040594059405940595,
+                "ap_medium": 0.11033518261212298,
+                "ap_large": 0.12022724167069229
+              }
+            },
+            "images": 49,
+            "detections": 14270
+          }
+        }
+      },
+      "worst_cases": [
+        {
+          "file_name": "test_025_p004_png.rf.2f06edb0d78bd3bf39b7e678dac2749d.jpg",
+          "group": "scan",
+          "macro_f1": 0.18666666666666665,
+          "fp": 16,
+          "fn": 62,
+          "alternative_count_error": 38
+        },
+        {
+          "file_name": "test_051_p006_png.rf.cf8428b2fd3457fd64ec3c64014ec4a7.jpg",
+          "group": "scan",
+          "macro_f1": 0.17045454545454547,
+          "fp": 7,
+          "fn": 43,
+          "alternative_count_error": 30
+        },
+        {
+          "file_name": "test_057_p010_png.rf.be15bf305aa5b9fa4b53dc48cd1bcc30.jpg",
+          "group": "scan",
+          "macro_f1": 0.16612903225806452,
+          "fp": 4,
+          "fn": 45,
+          "alternative_count_error": 32
+        },
+        {
+          "file_name": "test_043_p010_png.rf.b0d2996a4c893c57fa1bc748d31c68f4.jpg",
+          "group": "scan",
+          "macro_f1": 0.24431818181818182,
+          "fp": 4,
+          "fn": 44,
+          "alternative_count_error": 33
+        },
+        {
+          "file_name": "test_035_p002_png.rf.4f0e685e7c2a6f1193b65b02d9980cc0.jpg",
+          "group": "scan",
+          "macro_f1": 0.12698412698412698,
+          "fp": 6,
+          "fn": 40,
+          "alternative_count_error": 27
+        },
+        {
+          "file_name": "test_061_p004_png.rf.ee9304ebf849550604297bdca65f1648.jpg",
+          "group": "scan",
+          "macro_f1": 0.07407407407407407,
+          "fp": 5,
+          "fn": 40,
+          "alternative_count_error": 28
+        },
+        {
+          "file_name": "test_037_p009_png.rf.e587dcec89b5b1cc247f69c9377a7fd4.jpg",
+          "group": "scan",
+          "macro_f1": 0.1111111111111111,
+          "fp": 4,
+          "fn": 40,
+          "alternative_count_error": 29
+        },
+        {
+          "file_name": "test_029_p010_png.rf.98b5c2953c5b5769fb6444b045395f0e.jpg",
+          "group": "scan",
+          "macro_f1": 0.16666666666666666,
+          "fp": 6,
+          "fn": 38,
+          "alternative_count_error": 28
+        },
+        {
+          "file_name": "test_058_p005_png.rf.f0c1721a2d8c4eceecf2b019f15833bd.jpg",
+          "group": "scan",
+          "macro_f1": 0.3380952380952381,
+          "fp": 7,
+          "fn": 37,
+          "alternative_count_error": 24
+        },
+        {
+          "file_name": "test_022_p010_png.rf.2d4b25a6ee4dbfb91aae0fa84e178835.jpg",
+          "group": "scan",
+          "macro_f1": 0.25,
+          "fp": 5,
+          "fn": 37,
+          "alternative_count_error": 28
+        },
+        {
+          "file_name": "test_023_p009_png.rf.fd2ce396b331504499818bb18a97e239.jpg",
+          "group": "scan",
+          "macro_f1": 0.48344017094017094,
+          "fp": 7,
+          "fn": 34,
+          "alternative_count_error": 26
+        },
+        {
+          "file_name": "test_062_p007_png.rf.cf2d9e6f75bc1e348c294ea9d461732e.jpg",
+          "group": "scan",
+          "macro_f1": 0.23020527859237533,
+          "fp": 6,
+          "fn": 35,
+          "alternative_count_error": 23
+        },
+        {
+          "file_name": "test_015_p013_png.rf.5f45178286b2128c37f5130de28cd11a.jpg",
+          "group": "scan",
+          "macro_f1": 0.2987012987012987,
+          "fp": 2,
+          "fn": 36,
+          "alternative_count_error": 29
+        },
+        {
+          "file_name": "test_039_p006_png.rf.a171a9d849992f9c23a1cc9bd2dc561a.jpg",
+          "group": "scan",
+          "macro_f1": 0.3397727272727273,
+          "fp": 4,
+          "fn": 33,
+          "alternative_count_error": 24
+        },
+        {
+          "file_name": "IMG_2853_HEIC_jpg.rf.cba95fcb5005d322d53a62e70afd9c18.jpg",
+          "group": "phone",
+          "macro_f1": 0.6117524916943522,
+          "fp": 17,
+          "fn": 19,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "test_052_p005_png.rf.f4464fea8d9632505e8b831f97c9c3d1.jpg",
+          "group": "scan",
+          "macro_f1": 0.2789285714285714,
+          "fp": 4,
+          "fn": 30,
+          "alternative_count_error": 21
+        },
+        {
+          "file_name": "test_059_p009_png.rf.89f3ff391e6739d8f1723f6de9c9aebf.jpg",
+          "group": "scan",
+          "macro_f1": 0.4602272727272727,
+          "fp": 5,
+          "fn": 29,
+          "alternative_count_error": 19
+        },
+        {
+          "file_name": "test_030_p009_png.rf.0c326229d5bec0560581192177e37225.jpg",
+          "group": "scan",
+          "macro_f1": 0.3495238095238095,
+          "fp": 6,
+          "fn": 28,
+          "alternative_count_error": 18
+        },
+        {
+          "file_name": "test_018_p014_png.rf.995e3320f0afd78e3ea6d9d96d6d8e47.jpg",
+          "group": "scan",
+          "macro_f1": 0.3649891774891775,
+          "fp": 2,
+          "fn": 29,
+          "alternative_count_error": 22
+        },
+        {
+          "file_name": "test_017_p020_png.rf.721b8e6e6117e37e84f05e0f7855d7af.jpg",
+          "group": "scan",
+          "macro_f1": 0.42650103519668736,
+          "fp": 3,
+          "fn": 27,
+          "alternative_count_error": 21
+        },
+        {
+          "file_name": "test_033_p011_png.rf.391a536c5b8f941e6bb6f16a6e9b86a0.jpg",
+          "group": "scan",
+          "macro_f1": 0.41964285714285715,
+          "fp": 2,
+          "fn": 27,
+          "alternative_count_error": 23
+        },
+        {
+          "file_name": "test_031_p004_png.rf.c07a1da3ef8c94678656860aa3224cb2.jpg",
+          "group": "scan",
+          "macro_f1": 0.2942857142857143,
+          "fp": 1,
+          "fn": 28,
+          "alternative_count_error": 21
+        },
+        {
+          "file_name": "IMG_2848_HEIC_jpg.rf.285068f2f8e04d3975934f7792913419.jpg",
+          "group": "phone",
+          "macro_f1": 0.806926302209321,
+          "fp": 13,
+          "fn": 14,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "test_047_p012_png.rf.5215eabff9c6d9aaaaf9a7d8635d87cc.jpg",
+          "group": "scan",
+          "macro_f1": 0.3956349206349207,
+          "fp": 4,
+          "fn": 22,
+          "alternative_count_error": 17
+        },
+        {
+          "file_name": "IMG_2849_HEIC_jpg.rf.27d706694487ada456ecd3f01aa3497b.jpg",
+          "group": "phone",
+          "macro_f1": 0.6302083333333333,
+          "fp": 7,
+          "fn": 19,
+          "alternative_count_error": 9
+        },
+        {
+          "file_name": "test_041_p003_png.rf.cf422710cea282c152249328276f3793.jpg",
+          "group": "scan",
+          "macro_f1": 0.41785714285714287,
+          "fp": 4,
+          "fn": 21,
+          "alternative_count_error": 16
+        },
+        {
+          "file_name": "test_019_p010_png.rf.64a1adec19b4a36a58187e1989dd3b64.jpg",
+          "group": "scan",
+          "macro_f1": 0.35714285714285715,
+          "fp": 1,
+          "fn": 23,
+          "alternative_count_error": 20
+        },
+        {
+          "file_name": "IMG_2872_HEIC_jpg.rf.ffbbd815ea852f978d3588d7b2bb098e.jpg",
+          "group": "phone",
+          "macro_f1": 0.7267379679144386,
+          "fp": 10,
+          "fn": 14,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "test_066_p008_png.rf.0060c110eede66a89d846f1e35ad3b9c.jpg",
+          "group": "scan",
+          "macro_f1": 0.41944444444444445,
+          "fp": 9,
+          "fn": 15,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "IMG_2850_HEIC_jpg.rf.7f50914328d5b66a9b614556acd2c189.jpg",
+          "group": "phone",
+          "macro_f1": 0.7594017094017094,
+          "fp": 9,
+          "fn": 11,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "IMG_2870_HEIC_jpg.rf.7b2b1f59cf00bccda8da434747958119.jpg",
+          "group": "phone",
+          "macro_f1": 0.5357142857142857,
+          "fp": 2,
+          "fn": 16,
+          "alternative_count_error": 15
+        },
+        {
+          "file_name": "test_054_p012_png.rf.deb45c84c88f67994602a848aeeda629.jpg",
+          "group": "scan",
+          "macro_f1": 0.47023809523809523,
+          "fp": 3,
+          "fn": 15,
+          "alternative_count_error": 9
+        },
+        {
+          "file_name": "IMG_2859_HEIC_jpg.rf.a049391cd360ed661d109cebda054873.jpg",
+          "group": "phone",
+          "macro_f1": 0.7784722222222223,
+          "fp": 4,
+          "fn": 13,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "test_020_p012_png.rf.171e7862a047d8dd4b5d25aebbb2a1a6.jpg",
+          "group": "scan",
+          "macro_f1": 0.469187675070028,
+          "fp": 3,
+          "fn": 13,
+          "alternative_count_error": 11
+        },
+        {
+          "file_name": "test_069_p003_png.rf.4d41a11cee1d11f74e90db7e8723f422.jpg",
+          "group": "scan",
+          "macro_f1": 0.0,
+          "fp": 4,
+          "fn": 12,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "IMG_2863_HEIC_jpg.rf.a26c7248803a3f2c9dd77f13c2d21733.jpg",
+          "group": "phone",
+          "macro_f1": 0.7517857142857143,
+          "fp": 9,
+          "fn": 7,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2846_HEIC_jpg.rf.5b9da7981f3be94d58e601b80c088b6e.jpg",
+          "group": "phone",
+          "macro_f1": 0.8307748538011696,
+          "fp": 5,
+          "fn": 10,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2851_HEIC_jpg.rf.eb27254f0084cbe9bdcff56f3e653642.jpg",
+          "group": "phone",
+          "macro_f1": 0.6984126984126984,
+          "fp": 2,
+          "fn": 12,
+          "alternative_count_error": 10
+        },
+        {
+          "file_name": "test_067_p008_png.rf.3854e6a827e401992dccfd3153a2c470.jpg",
+          "group": "scan",
+          "macro_f1": 0.6724386724386724,
+          "fp": 6,
+          "fn": 8,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "test_006_p008_png.rf.6a1df7c91c32aea8fa5e2e1d9ada7c26.jpg",
+          "group": "scan",
+          "macro_f1": 0.5833333333333333,
+          "fp": 11,
+          "fn": 2,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "test_064_p008_png.rf.0a49e5be7e72e57657773a1b6b5414e6.jpg",
+          "group": "scan",
+          "macro_f1": 0.4725490196078431,
+          "fp": 2,
+          "fn": 9,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2845_HEIC_jpg.rf.98697d0cb536fc20d607944bfff282e8.jpg",
+          "group": "phone",
+          "macro_f1": 0.7532051282051282,
+          "fp": 7,
+          "fn": 4,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_007_p006_png.rf.153ceb46a2d9d563f85e97bda5d43f02.jpg",
+          "group": "scan",
+          "macro_f1": 0.2,
+          "fp": 7,
+          "fn": 4,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2847_HEIC_jpg.rf.a956cf176d2e29b0de05db045d681c26.jpg",
+          "group": "phone",
+          "macro_f1": 0.8392857142857143,
+          "fp": 5,
+          "fn": 6,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "test_045_p013_png.rf.b621eca5362a972283e18cb99cc4174e.jpg",
+          "group": "scan",
+          "macro_f1": 0.5,
+          "fp": 0,
+          "fn": 10,
+          "alternative_count_error": 10
+        },
+        {
+          "file_name": "IMG_2862_HEIC_jpg.rf.17d43cae098523ba190364c1d85dd351.jpg",
+          "group": "phone",
+          "macro_f1": 0.8775252525252526,
+          "fp": 2,
+          "fn": 8,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "test_004_p012_png.rf.909b9ba3344674e1b664b9f73f3f47eb.jpg",
+          "group": "scan",
+          "macro_f1": 0.41666666666666663,
+          "fp": 6,
+          "fn": 4,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2860_HEIC_jpg.rf.99eca666acff8cf37323b08309fcc5ea.jpg",
+          "group": "phone",
+          "macro_f1": 0.8664596273291926,
+          "fp": 5,
+          "fn": 5,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2876_HEIC_jpg.rf.91361171f6f8cf812bbfe3ff619183c8.jpg",
+          "group": "phone",
+          "macro_f1": 0.7416666666666666,
+          "fp": 5,
+          "fn": 5,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2837_HEIC_jpg.rf.c3917253ce19eb487adeccee97c08157.jpg",
+          "group": "phone",
+          "macro_f1": 0.8753472222222222,
+          "fp": 6,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2865_HEIC_jpg.rf.9383b4e68bc216c8b0ea03196fcb5118.jpg",
+          "group": "phone",
+          "macro_f1": 0.8531746031746031,
+          "fp": 3,
+          "fn": 5,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2840_HEIC_jpg.rf.74eba270791e66e0d4c84c020353e820.jpg",
+          "group": "phone",
+          "macro_f1": 0.8908730158730159,
+          "fp": 3,
+          "fn": 5,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "IMG_2864_HEIC_jpg.rf.ae2923141294815a0efc3c821eb2bb0e.jpg",
+          "group": "phone",
+          "macro_f1": 0.9262820512820513,
+          "fp": 3,
+          "fn": 4,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "test_068_p024_png.rf.042935bc32f102c0bfbedf26b81fd5f7.jpg",
+          "group": "scan",
+          "macro_f1": 0.26666666666666666,
+          "fp": 3,
+          "fn": 4,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2861_HEIC_jpg.rf.fdd67de7d89261614f231d76f086207e.jpg",
+          "group": "phone",
+          "macro_f1": 0.8191770186335404,
+          "fp": 4,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_012_p001_png.rf.d66bffeb0fc7ecb02f65829178f16e98.jpg",
+          "group": "scan",
+          "macro_f1": 0.3392857142857143,
+          "fp": 5,
+          "fn": 2,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2875_HEIC_jpg.rf.097f3bd692bbc3581dba2e6dc2b63c2d.jpg",
+          "group": "phone",
+          "macro_f1": 0.9142857142857144,
+          "fp": 2,
+          "fn": 4,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "test_055_p013_png.rf.cb3993edcfea63554512a7ba0aefa349.jpg",
+          "group": "scan",
+          "macro_f1": 0.43333333333333335,
+          "fp": 2,
+          "fn": 4,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "test_003_p010_png.rf.68b777b31ae7676bd54ba0373964572f.jpg",
+          "group": "scan",
+          "macro_f1": 0.41666666666666663,
+          "fp": 2,
+          "fn": 4,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "test_002_p005_png.rf.8debdc45f542261c4971a7488d24ce11.jpg",
+          "group": "scan",
+          "macro_f1": 0.43333333333333335,
+          "fp": 3,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_001_p004_png.rf.2c91b19e16df65abf559c755ecce50b5.jpg",
+          "group": "scan",
+          "macro_f1": 0.4375,
+          "fp": 4,
+          "fn": 2,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_011_p001_png.rf.43f31dd0326e630533a24eea7d5c83fe.jpg",
+          "group": "scan",
+          "macro_f1": 0.45833333333333326,
+          "fp": 4,
+          "fn": 2,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "test_073_p017_png.rf.edaadbeb3cb63790d9c837b5ca7f3d4b.jpg",
+          "group": "scan",
+          "macro_f1": 0.25,
+          "fp": 0,
+          "fn": 5,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "test_072_p028_png.rf.75a08703f9d267b11e0b6dbad8244afc.jpg",
+          "group": "scan",
+          "macro_f1": 0.25,
+          "fp": 0,
+          "fn": 5,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "test_070_p026_png.rf.f9bc18fbca92c4160eba56093da209da.jpg",
+          "group": "scan",
+          "macro_f1": 0.25,
+          "fp": 0,
+          "fn": 5,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2868_HEIC_jpg.rf.f4a14aaa8aca34c4740fcf3261a3aedd.jpg",
+          "group": "phone",
+          "macro_f1": 0.9188311688311689,
+          "fp": 2,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2839_HEIC_jpg.rf.8efcecba3f8da49eb3a8cfbb589360b1.jpg",
+          "group": "phone",
+          "macro_f1": 0.725,
+          "fp": 3,
+          "fn": 2,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "test_071_p025_png.rf.61c72b636355858549feca8b203db856.jpg",
+          "group": "scan",
+          "macro_f1": 0.5,
+          "fp": 0,
+          "fn": 4,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "test_008_p003_png.rf.d234803f845c8bb6275137a97a294f5d.jpg",
+          "group": "scan",
+          "macro_f1": 0.3472222222222222,
+          "fp": 3,
+          "fn": 1,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2852_HEIC_jpg.rf.c537a5ca8612067135438a8d762314e4.jpg",
+          "group": "phone",
+          "macro_f1": 0.4642857142857143,
+          "fp": 2,
+          "fn": 2,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2867_HEIC_jpg.rf.a0ffeb5bb5bf284cc19cec0ce0014943.jpg",
+          "group": "phone",
+          "macro_f1": 0.7638888888888888,
+          "fp": 4,
+          "fn": 0,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "test_005_p002_png.rf.875f4a261c2e96acfd83235455f09882.jpg",
+          "group": "scan",
+          "macro_f1": 0.5892857142857143,
+          "fp": 3,
+          "fn": 1,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2873_HEIC_jpg.rf.2f5b0238221831db7f3f6b63aeab1843.jpg",
+          "group": "phone",
+          "macro_f1": 0.7976190476190476,
+          "fp": 3,
+          "fn": 0,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2869_HEIC_jpg.rf.5a94375367ed8a0cf2ab1bd7fe84b709.jpg",
+          "group": "phone",
+          "macro_f1": 0.903416149068323,
+          "fp": 1,
+          "fn": 2,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "test_014_p003_png.rf.6bf427908e64e6fb0b612ea18f9110b0.jpg",
+          "group": "scan",
+          "macro_f1": 0.6309523809523809,
+          "fp": 2,
+          "fn": 1,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2841_HEIC_jpg.rf.534ce8d930d9ae52ca6a30ba9e3d3e4e.jpg",
+          "group": "phone",
+          "macro_f1": 0.6309523809523809,
+          "fp": 2,
+          "fn": 1,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2874_HEIC_jpg.rf.25376bb92ebb208f77fed55597fff54a.jpg",
+          "group": "phone",
+          "macro_f1": 0.5,
+          "fp": 1,
+          "fn": 2,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2866_HEIC_jpg.rf.4ac71288b13e55d07282150b3104107f.jpg",
+          "group": "phone",
+          "macro_f1": 0.9833333333333334,
+          "fp": 0,
+          "fn": 2,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2842_HEIC_jpg.rf.d8cb12af62cb8aff0b9f3f8394defc17.jpg",
+          "group": "phone",
+          "macro_f1": 0.7,
+          "fp": 0,
+          "fn": 2,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2844_HEIC_jpg.rf.2bffb89285491658ba1c17e3afac5dbe.jpg",
+          "group": "phone",
+          "macro_f1": 0.956221198156682,
+          "fp": 0,
+          "fn": 2,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_010_p006_png.rf.07d175b4de652c6cd741eb55ba83b038.jpg",
+          "group": "scan",
+          "macro_f1": 0.4722222222222222,
+          "fp": 1,
+          "fn": 1,
+          "alternative_count_error": 1
+        }
+      ],
+      "image_scores": [
+        {
+          "file_name": "IMG_2876_HEIC_jpg.rf.91361171f6f8cf812bbfe3ff619183c8.jpg",
+          "group": "phone",
+          "macro_f1": 0.7416666666666666,
+          "fp": 5,
+          "fn": 5,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "test_023_p009_png.rf.fd2ce396b331504499818bb18a97e239.jpg",
+          "group": "scan",
+          "macro_f1": 0.48344017094017094,
+          "fp": 7,
+          "fn": 34,
+          "alternative_count_error": 26
+        },
+        {
+          "file_name": "test_071_p025_png.rf.61c72b636355858549feca8b203db856.jpg",
+          "group": "scan",
+          "macro_f1": 0.5,
+          "fp": 0,
+          "fn": 4,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2845_HEIC_jpg.rf.98697d0cb536fc20d607944bfff282e8.jpg",
+          "group": "phone",
+          "macro_f1": 0.7532051282051282,
+          "fp": 7,
+          "fn": 4,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_004_p012_png.rf.909b9ba3344674e1b664b9f73f3f47eb.jpg",
+          "group": "scan",
+          "macro_f1": 0.41666666666666663,
+          "fp": 6,
+          "fn": 4,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "test_007_p006_png.rf.153ceb46a2d9d563f85e97bda5d43f02.jpg",
+          "group": "scan",
+          "macro_f1": 0.2,
+          "fp": 7,
+          "fn": 4,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_025_p004_png.rf.2f06edb0d78bd3bf39b7e678dac2749d.jpg",
+          "group": "scan",
+          "macro_f1": 0.18666666666666665,
+          "fp": 16,
+          "fn": 62,
+          "alternative_count_error": 38
+        },
+        {
+          "file_name": "test_073_p017_png.rf.edaadbeb3cb63790d9c837b5ca7f3d4b.jpg",
+          "group": "scan",
+          "macro_f1": 0.25,
+          "fp": 0,
+          "fn": 5,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "test_008_p003_png.rf.d234803f845c8bb6275137a97a294f5d.jpg",
+          "group": "scan",
+          "macro_f1": 0.3472222222222222,
+          "fp": 3,
+          "fn": 1,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2839_HEIC_jpg.rf.8efcecba3f8da49eb3a8cfbb589360b1.jpg",
+          "group": "phone",
+          "macro_f1": 0.725,
+          "fp": 3,
+          "fn": 2,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2866_HEIC_jpg.rf.4ac71288b13e55d07282150b3104107f.jpg",
+          "group": "phone",
+          "macro_f1": 0.9833333333333334,
+          "fp": 0,
+          "fn": 2,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2860_HEIC_jpg.rf.99eca666acff8cf37323b08309fcc5ea.jpg",
+          "group": "phone",
+          "macro_f1": 0.8664596273291926,
+          "fp": 5,
+          "fn": 5,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "test_043_p010_png.rf.b0d2996a4c893c57fa1bc748d31c68f4.jpg",
+          "group": "scan",
+          "macro_f1": 0.24431818181818182,
+          "fp": 4,
+          "fn": 44,
+          "alternative_count_error": 33
+        },
+        {
+          "file_name": "test_019_p010_png.rf.64a1adec19b4a36a58187e1989dd3b64.jpg",
+          "group": "scan",
+          "macro_f1": 0.35714285714285715,
+          "fp": 1,
+          "fn": 23,
+          "alternative_count_error": 20
+        },
+        {
+          "file_name": "IMG_2864_HEIC_jpg.rf.ae2923141294815a0efc3c821eb2bb0e.jpg",
+          "group": "phone",
+          "macro_f1": 0.9262820512820513,
+          "fp": 3,
+          "fn": 4,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "IMG_2848_HEIC_jpg.rf.285068f2f8e04d3975934f7792913419.jpg",
+          "group": "phone",
+          "macro_f1": 0.806926302209321,
+          "fp": 13,
+          "fn": 14,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "test_067_p008_png.rf.3854e6a827e401992dccfd3153a2c470.jpg",
+          "group": "scan",
+          "macro_f1": 0.6724386724386724,
+          "fp": 6,
+          "fn": 8,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "test_031_p004_png.rf.c07a1da3ef8c94678656860aa3224cb2.jpg",
+          "group": "scan",
+          "macro_f1": 0.2942857142857143,
+          "fp": 1,
+          "fn": 28,
+          "alternative_count_error": 21
+        },
+        {
+          "file_name": "test_022_p010_png.rf.2d4b25a6ee4dbfb91aae0fa84e178835.jpg",
+          "group": "scan",
+          "macro_f1": 0.25,
+          "fp": 5,
+          "fn": 37,
+          "alternative_count_error": 28
+        },
+        {
+          "file_name": "test_011_p001_png.rf.43f31dd0326e630533a24eea7d5c83fe.jpg",
+          "group": "scan",
+          "macro_f1": 0.45833333333333326,
+          "fp": 4,
+          "fn": 2,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "test_058_p005_png.rf.f0c1721a2d8c4eceecf2b019f15833bd.jpg",
+          "group": "scan",
+          "macro_f1": 0.3380952380952381,
+          "fp": 7,
+          "fn": 37,
+          "alternative_count_error": 24
+        },
+        {
+          "file_name": "test_003_p010_png.rf.68b777b31ae7676bd54ba0373964572f.jpg",
+          "group": "scan",
+          "macro_f1": 0.41666666666666663,
+          "fp": 2,
+          "fn": 4,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "IMG_2869_HEIC_jpg.rf.5a94375367ed8a0cf2ab1bd7fe84b709.jpg",
+          "group": "phone",
+          "macro_f1": 0.903416149068323,
+          "fp": 1,
+          "fn": 2,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "test_037_p009_png.rf.e587dcec89b5b1cc247f69c9377a7fd4.jpg",
+          "group": "scan",
+          "macro_f1": 0.1111111111111111,
+          "fp": 4,
+          "fn": 40,
+          "alternative_count_error": 29
+        },
+        {
+          "file_name": "test_068_p024_png.rf.042935bc32f102c0bfbedf26b81fd5f7.jpg",
+          "group": "scan",
+          "macro_f1": 0.26666666666666666,
+          "fp": 3,
+          "fn": 4,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_002_p005_png.rf.8debdc45f542261c4971a7488d24ce11.jpg",
+          "group": "scan",
+          "macro_f1": 0.43333333333333335,
+          "fp": 3,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_057_p010_png.rf.be15bf305aa5b9fa4b53dc48cd1bcc30.jpg",
+          "group": "scan",
+          "macro_f1": 0.16612903225806452,
+          "fp": 4,
+          "fn": 45,
+          "alternative_count_error": 32
+        },
+        {
+          "file_name": "test_035_p002_png.rf.4f0e685e7c2a6f1193b65b02d9980cc0.jpg",
+          "group": "scan",
+          "macro_f1": 0.12698412698412698,
+          "fp": 6,
+          "fn": 40,
+          "alternative_count_error": 27
+        },
+        {
+          "file_name": "test_006_p008_png.rf.6a1df7c91c32aea8fa5e2e1d9ada7c26.jpg",
+          "group": "scan",
+          "macro_f1": 0.5833333333333333,
+          "fp": 11,
+          "fn": 2,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "IMG_2842_HEIC_jpg.rf.d8cb12af62cb8aff0b9f3f8394defc17.jpg",
+          "group": "phone",
+          "macro_f1": 0.7,
+          "fp": 0,
+          "fn": 2,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_005_p002_png.rf.875f4a261c2e96acfd83235455f09882.jpg",
+          "group": "scan",
+          "macro_f1": 0.5892857142857143,
+          "fp": 3,
+          "fn": 1,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2846_HEIC_jpg.rf.5b9da7981f3be94d58e601b80c088b6e.jpg",
+          "group": "phone",
+          "macro_f1": 0.8307748538011696,
+          "fp": 5,
+          "fn": 10,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "test_059_p009_png.rf.89f3ff391e6739d8f1723f6de9c9aebf.jpg",
+          "group": "scan",
+          "macro_f1": 0.4602272727272727,
+          "fp": 5,
+          "fn": 29,
+          "alternative_count_error": 19
+        },
+        {
+          "file_name": "IMG_2852_HEIC_jpg.rf.c537a5ca8612067135438a8d762314e4.jpg",
+          "group": "phone",
+          "macro_f1": 0.4642857142857143,
+          "fp": 2,
+          "fn": 2,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "test_051_p006_png.rf.cf8428b2fd3457fd64ec3c64014ec4a7.jpg",
+          "group": "scan",
+          "macro_f1": 0.17045454545454547,
+          "fp": 7,
+          "fn": 43,
+          "alternative_count_error": 30
+        },
+        {
+          "file_name": "IMG_2837_HEIC_jpg.rf.c3917253ce19eb487adeccee97c08157.jpg",
+          "group": "phone",
+          "macro_f1": 0.8753472222222222,
+          "fp": 6,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_014_p003_png.rf.6bf427908e64e6fb0b612ea18f9110b0.jpg",
+          "group": "scan",
+          "macro_f1": 0.6309523809523809,
+          "fp": 2,
+          "fn": 1,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2870_HEIC_jpg.rf.7b2b1f59cf00bccda8da434747958119.jpg",
+          "group": "phone",
+          "macro_f1": 0.5357142857142857,
+          "fp": 2,
+          "fn": 16,
+          "alternative_count_error": 15
+        },
+        {
+          "file_name": "IMG_2841_HEIC_jpg.rf.534ce8d930d9ae52ca6a30ba9e3d3e4e.jpg",
+          "group": "phone",
+          "macro_f1": 0.6309523809523809,
+          "fp": 2,
+          "fn": 1,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "IMG_2844_HEIC_jpg.rf.2bffb89285491658ba1c17e3afac5dbe.jpg",
+          "group": "phone",
+          "macro_f1": 0.956221198156682,
+          "fp": 0,
+          "fn": 2,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "IMG_2868_HEIC_jpg.rf.f4a14aaa8aca34c4740fcf3261a3aedd.jpg",
+          "group": "phone",
+          "macro_f1": 0.9188311688311689,
+          "fp": 2,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_052_p005_png.rf.f4464fea8d9632505e8b831f97c9c3d1.jpg",
+          "group": "scan",
+          "macro_f1": 0.2789285714285714,
+          "fp": 4,
+          "fn": 30,
+          "alternative_count_error": 21
+        },
+        {
+          "file_name": "test_033_p011_png.rf.391a536c5b8f941e6bb6f16a6e9b86a0.jpg",
+          "group": "scan",
+          "macro_f1": 0.41964285714285715,
+          "fp": 2,
+          "fn": 27,
+          "alternative_count_error": 23
+        },
+        {
+          "file_name": "test_045_p013_png.rf.b621eca5362a972283e18cb99cc4174e.jpg",
+          "group": "scan",
+          "macro_f1": 0.5,
+          "fp": 0,
+          "fn": 10,
+          "alternative_count_error": 10
+        },
+        {
+          "file_name": "test_066_p008_png.rf.0060c110eede66a89d846f1e35ad3b9c.jpg",
+          "group": "scan",
+          "macro_f1": 0.41944444444444445,
+          "fp": 9,
+          "fn": 15,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "test_062_p007_png.rf.cf2d9e6f75bc1e348c294ea9d461732e.jpg",
+          "group": "scan",
+          "macro_f1": 0.23020527859237533,
+          "fp": 6,
+          "fn": 35,
+          "alternative_count_error": 23
+        },
+        {
+          "file_name": "IMG_2850_HEIC_jpg.rf.7f50914328d5b66a9b614556acd2c189.jpg",
+          "group": "phone",
+          "macro_f1": 0.7594017094017094,
+          "fp": 9,
+          "fn": 11,
+          "alternative_count_error": 3
+        },
+        {
+          "file_name": "IMG_2875_HEIC_jpg.rf.097f3bd692bbc3581dba2e6dc2b63c2d.jpg",
+          "group": "phone",
+          "macro_f1": 0.9142857142857144,
+          "fp": 2,
+          "fn": 4,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2861_HEIC_jpg.rf.fdd67de7d89261614f231d76f086207e.jpg",
+          "group": "phone",
+          "macro_f1": 0.8191770186335404,
+          "fp": 4,
+          "fn": 3,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_020_p012_png.rf.171e7862a047d8dd4b5d25aebbb2a1a6.jpg",
+          "group": "scan",
+          "macro_f1": 0.469187675070028,
+          "fp": 3,
+          "fn": 13,
+          "alternative_count_error": 11
+        },
+        {
+          "file_name": "test_039_p006_png.rf.a171a9d849992f9c23a1cc9bd2dc561a.jpg",
+          "group": "scan",
+          "macro_f1": 0.3397727272727273,
+          "fp": 4,
+          "fn": 33,
+          "alternative_count_error": 24
+        },
+        {
+          "file_name": "test_017_p020_png.rf.721b8e6e6117e37e84f05e0f7855d7af.jpg",
+          "group": "scan",
+          "macro_f1": 0.42650103519668736,
+          "fp": 3,
+          "fn": 27,
+          "alternative_count_error": 21
+        },
+        {
+          "file_name": "test_041_p003_png.rf.cf422710cea282c152249328276f3793.jpg",
+          "group": "scan",
+          "macro_f1": 0.41785714285714287,
+          "fp": 4,
+          "fn": 21,
+          "alternative_count_error": 16
+        },
+        {
+          "file_name": "test_012_p001_png.rf.d66bffeb0fc7ecb02f65829178f16e98.jpg",
+          "group": "scan",
+          "macro_f1": 0.3392857142857143,
+          "fp": 5,
+          "fn": 2,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "test_055_p013_png.rf.cb3993edcfea63554512a7ba0aefa349.jpg",
+          "group": "scan",
+          "macro_f1": 0.43333333333333335,
+          "fp": 2,
+          "fn": 4,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "test_069_p003_png.rf.4d41a11cee1d11f74e90db7e8723f422.jpg",
+          "group": "scan",
+          "macro_f1": 0.0,
+          "fp": 4,
+          "fn": 12,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "test_072_p028_png.rf.75a08703f9d267b11e0b6dbad8244afc.jpg",
+          "group": "scan",
+          "macro_f1": 0.25,
+          "fp": 0,
+          "fn": 5,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "test_001_p004_png.rf.2c91b19e16df65abf559c755ecce50b5.jpg",
+          "group": "scan",
+          "macro_f1": 0.4375,
+          "fp": 4,
+          "fn": 2,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_018_p014_png.rf.995e3320f0afd78e3ea6d9d96d6d8e47.jpg",
+          "group": "scan",
+          "macro_f1": 0.3649891774891775,
+          "fp": 2,
+          "fn": 29,
+          "alternative_count_error": 22
+        },
+        {
+          "file_name": "IMG_2873_HEIC_jpg.rf.2f5b0238221831db7f3f6b63aeab1843.jpg",
+          "group": "phone",
+          "macro_f1": 0.7976190476190476,
+          "fp": 3,
+          "fn": 0,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_064_p008_png.rf.0a49e5be7e72e57657773a1b6b5414e6.jpg",
+          "group": "scan",
+          "macro_f1": 0.4725490196078431,
+          "fp": 2,
+          "fn": 9,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2862_HEIC_jpg.rf.17d43cae098523ba190364c1d85dd351.jpg",
+          "group": "phone",
+          "macro_f1": 0.8775252525252526,
+          "fp": 2,
+          "fn": 8,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "IMG_2874_HEIC_jpg.rf.25376bb92ebb208f77fed55597fff54a.jpg",
+          "group": "phone",
+          "macro_f1": 0.5,
+          "fp": 1,
+          "fn": 2,
+          "alternative_count_error": 0
+        },
+        {
+          "file_name": "test_029_p010_png.rf.98b5c2953c5b5769fb6444b045395f0e.jpg",
+          "group": "scan",
+          "macro_f1": 0.16666666666666666,
+          "fp": 6,
+          "fn": 38,
+          "alternative_count_error": 28
+        },
+        {
+          "file_name": "test_010_p006_png.rf.07d175b4de652c6cd741eb55ba83b038.jpg",
+          "group": "scan",
+          "macro_f1": 0.4722222222222222,
+          "fp": 1,
+          "fn": 1,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "test_047_p012_png.rf.5215eabff9c6d9aaaaf9a7d8635d87cc.jpg",
+          "group": "scan",
+          "macro_f1": 0.3956349206349207,
+          "fp": 4,
+          "fn": 22,
+          "alternative_count_error": 17
+        },
+        {
+          "file_name": "test_061_p004_png.rf.ee9304ebf849550604297bdca65f1648.jpg",
+          "group": "scan",
+          "macro_f1": 0.07407407407407407,
+          "fp": 5,
+          "fn": 40,
+          "alternative_count_error": 28
+        },
+        {
+          "file_name": "test_030_p009_png.rf.0c326229d5bec0560581192177e37225.jpg",
+          "group": "scan",
+          "macro_f1": 0.3495238095238095,
+          "fp": 6,
+          "fn": 28,
+          "alternative_count_error": 18
+        },
+        {
+          "file_name": "test_070_p026_png.rf.f9bc18fbca92c4160eba56093da209da.jpg",
+          "group": "scan",
+          "macro_f1": 0.25,
+          "fp": 0,
+          "fn": 5,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2849_HEIC_jpg.rf.27d706694487ada456ecd3f01aa3497b.jpg",
+          "group": "phone",
+          "macro_f1": 0.6302083333333333,
+          "fp": 7,
+          "fn": 19,
+          "alternative_count_error": 9
+        },
+        {
+          "file_name": "IMG_2847_HEIC_jpg.rf.a956cf176d2e29b0de05db045d681c26.jpg",
+          "group": "phone",
+          "macro_f1": 0.8392857142857143,
+          "fp": 5,
+          "fn": 6,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2851_HEIC_jpg.rf.eb27254f0084cbe9bdcff56f3e653642.jpg",
+          "group": "phone",
+          "macro_f1": 0.6984126984126984,
+          "fp": 2,
+          "fn": 12,
+          "alternative_count_error": 10
+        },
+        {
+          "file_name": "IMG_2867_HEIC_jpg.rf.a0ffeb5bb5bf284cc19cec0ce0014943.jpg",
+          "group": "phone",
+          "macro_f1": 0.7638888888888888,
+          "fp": 4,
+          "fn": 0,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2863_HEIC_jpg.rf.a26c7248803a3f2c9dd77f13c2d21733.jpg",
+          "group": "phone",
+          "macro_f1": 0.7517857142857143,
+          "fp": 9,
+          "fn": 7,
+          "alternative_count_error": 2
+        },
+        {
+          "file_name": "test_015_p013_png.rf.5f45178286b2128c37f5130de28cd11a.jpg",
+          "group": "scan",
+          "macro_f1": 0.2987012987012987,
+          "fp": 2,
+          "fn": 36,
+          "alternative_count_error": 29
+        },
+        {
+          "file_name": "test_054_p012_png.rf.deb45c84c88f67994602a848aeeda629.jpg",
+          "group": "scan",
+          "macro_f1": 0.47023809523809523,
+          "fp": 3,
+          "fn": 15,
+          "alternative_count_error": 9
+        },
+        {
+          "file_name": "IMG_2859_HEIC_jpg.rf.a049391cd360ed661d109cebda054873.jpg",
+          "group": "phone",
+          "macro_f1": 0.7784722222222223,
+          "fp": 4,
+          "fn": 13,
+          "alternative_count_error": 8
+        },
+        {
+          "file_name": "IMG_2872_HEIC_jpg.rf.ffbbd815ea852f978d3588d7b2bb098e.jpg",
+          "group": "phone",
+          "macro_f1": 0.7267379679144386,
+          "fp": 10,
+          "fn": 14,
+          "alternative_count_error": 6
+        },
+        {
+          "file_name": "IMG_2853_HEIC_jpg.rf.cba95fcb5005d322d53a62e70afd9c18.jpg",
+          "group": "phone",
+          "macro_f1": 0.6117524916943522,
+          "fp": 17,
+          "fn": 19,
+          "alternative_count_error": 1
+        },
+        {
+          "file_name": "IMG_2865_HEIC_jpg.rf.9383b4e68bc216c8b0ea03196fcb5118.jpg",
+          "group": "phone",
+          "macro_f1": 0.8531746031746031,
+          "fp": 3,
+          "fn": 5,
+          "alternative_count_error": 4
+        },
+        {
+          "file_name": "IMG_2840_HEIC_jpg.rf.74eba270791e66e0d4c84c020353e820.jpg",
+          "group": "phone",
+          "macro_f1": 0.8908730158730159,
+          "fp": 3,
+          "fn": 5,
+          "alternative_count_error": 3
+        }
+      ],
+      "coco_official": {
+        "evaluator": "pycocotools.COCOeval",
+        "max_detections_per_image": 500,
+        "map_50_95": 0.24020786529687838,
+        "map_50": 0.5205177516973492,
+        "map_75": 0.1850195976657601,
+        "ap_small": 0.040594059405940595,
+        "ap_medium": 0.16446526153431767,
+        "ap_large": 0.3925559557158893,
+        "ar_1": 0.09108084351931503,
+        "ar_10": 0.33062458739272216,
+        "ar_500": 0.40357945149072094,
+        "ap_50_95_by_class": {
+          "option_marked": 0.25105433102740754,
+          "option_unmarked": 0.17642491538587876,
+          "question_block": 0.34625821843515076,
+          "question_number": 0.18709399633907642
+        },
+        "ap_50_by_class": {
+          "option_marked": 0.4565248151216726,
+          "option_unmarked": 0.421526621969576,
+          "question_block": 0.4905919640505908,
+          "question_number": 0.7134276056475574
+        },
+        "ap_75_by_class": {
+          "option_marked": 0.2617889979834844,
+          "option_unmarked": 0.11602841822469964,
+          "question_block": 0.344048873239649,
+          "question_number": 0.01821210121520718
+        },
+        "ap_by_class_and_size": {
+          "option_marked": {
+            "ap_50_95": 0.25105433102740754,
+            "ap_50": 0.4565248151216726,
+            "ap_75": 0.2617889979834844,
+            "ap_small": null,
+            "ap_medium": 0.12536967500504542,
+            "ap_large": 0.48911877797486425
+          },
+          "option_unmarked": {
+            "ap_50_95": 0.17642491538587876,
+            "ap_50": 0.421526621969576,
+            "ap_75": 0.11602841822469964,
+            "ap_small": null,
+            "ap_medium": 0.17451615599548037,
+            "ap_large": 0.5786290936785987
+          },
+          "question_block": {
+            "ap_50_95": 0.34625821843515076,
+            "ap_50": 0.4905919640505908,
+            "ap_75": 0.344048873239649,
+            "ap_small": null,
+            "ap_medium": null,
+            "ap_large": 0.35212482719784943
+          },
+          "question_number": {
+            "ap_50_95": 0.18709399633907642,
+            "ap_50": 0.7134276056475574,
+            "ap_75": 0.01821210121520718,
+            "ap_small": 0.040594059405940595,
+            "ap_medium": 0.1935099536024273,
+            "ap_large": 0.1503511240122449
+          }
+        },
+        "images": 81,
+        "detections": 23382
+      },
+      "mean_inference_seconds_per_image": 0.10736930178982108
+    },
+    "test_threshold_frozen_from_validation": 0.2,
+    "model_map_test_custom_estimate": 0.2402384201523679,
+    "model_map_test_coco_official": 0.24020786529687838
+  },
+  "inference_compatibility": {
+    "loaded_with": "RFDETRMedium(pretrain_weights=weights.pt)",
+    "device": "cpu",
+    "sample_image": "IMG_2883_HEIC_jpg.rf.a3b9f8736c308b3e39cce3fc17e79048.jpg",
+    "detections": 44,
+    "verified": true
+  },
+  "validation_metric_comparison": {
+    "rfdetr_training_callback_map_50_95": 0.5309392213821411,
+    "post_reload_pycocotools_map_50_95": 0.32849488818822,
+    "absolute_difference": 0.20244433319392113
+  },
+  "wall_clock_seconds": 3965.398562847,
+  "dataset": {
+    "total_images": 536,
+    "total_annotations": 12655,
+    "ok": true
+  },
+  "reference_recipe_settings": {
+    "epochs_requested": 100,
+    "lr": 0.0001,
+    "lr_encoder": 0.00015,
+    "early_stopping": true,
+    "early_stopping_patience": 15,
+    "early_stopping_min_delta": 0.0005,
+    "cls_loss_coef": 1.0,
+    "bbox_loss_coef": 5.0,
+    "giou_loss_coef": 2.0,
+    "set_cost_class": 2.0,
+    "set_cost_bbox": 5.0,
+    "set_cost_giou": 2.0,
+    "num_queries": 300,
+    "augmentations": {
+      "RandomBrightnessContrast": {
+        "brightness_limit": 0.15,
+        "contrast_limit": 0.0,
+        "p": 0.13
+      },
+      "RandomGamma": {
+        "gamma_limit": [
+          90,
+          110
+        ],
+        "p": 0.13
+      },
+      "ColorJitter": {
+        "brightness": 0.0,
+        "contrast": 0.0,
+        "saturation": 0.25,
+        "hue": 0.0,
+        "p": 0.13
+      },
+      "GaussNoise": {
+        "std_range": [
+          0.05,
+          0.05
+        ],
+        "mean_range": [
+          0.0,
+          0.0
+        ],
+        "p": 0.13
+      }
+    },
+    "disabled_augmentations": [
+      "blur",
+      "noise_extra",
+      "crop",
+      "mosaic",
+      "grayscale"
+    ]
+  },
+  "limitations": [
+    "A versão v4 exportada deve conter o pré-processamento Auto-Orient informado.",
+    "A avaliação de teste ocorre após a seleção do melhor checkpoint por validação.",
+    "A aplicação atual instancia RF-DETR Small a 704 px. O artefato Medium requer ajuste posterior do backend para uso no produto."
+  ]
+}
