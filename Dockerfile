@@ -7,6 +7,7 @@ RUN npm test
 RUN npm run build
 
 FROM python:3.11-slim-bookworm AS app
+ARG TARGETARCH
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -19,8 +20,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY backend/requirements.txt ./requirements.txt
 RUN python -m pip install --upgrade pip==25.1.1 \
-    && python -m pip install --index-url https://download.pytorch.org/whl/cpu \
-       torch==2.7.1+cpu torchvision==0.22.1+cpu \
+    && if [ "$TARGETARCH" = "arm64" ]; then \
+         python -m pip install torch==2.7.1 torchvision==0.22.1; \
+       else \
+         python -m pip install --index-url https://download.pytorch.org/whl/cpu \
+           torch==2.7.1+cpu torchvision==0.22.1+cpu; \
+       fi \
     && python -m pip install -r requirements.txt
 COPY backend/app ./app
 COPY --from=frontend /frontend/dist ./static
