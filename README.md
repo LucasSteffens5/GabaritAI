@@ -2,6 +2,8 @@
 
 Correção de provas de múltipla escolha a partir de uma fotografia, para uso local do professor.
 
+O GabaritAI foi desenvolvido com o auxílio de ferramentas de inteligência artificial (IA), usadas principalmente na implementação do frontend e do backend da aplicação.
+
 ## Abrir o aplicativo
 
 1. Instale e inicie o Docker Desktop no modo Linux.
