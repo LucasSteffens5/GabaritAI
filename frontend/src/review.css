@@ -1,0 +1,8 @@
+.link-question-nav { display: flex; justify-content: space-between; align-items: center; margin: 11px 0 7px; color: #46556a; font-size: 10px; }
+.link-question-nav span { color: #9aa4b2; font-size: 9px; }
+.image-select-stage { position: relative; width: 100%; overflow: hidden; border-radius: 7px; background: #f0f2f6; cursor: crosshair; touch-action: none; user-select: none; }
+.image-select-stage img { display: block; width: 100%; height: auto; pointer-events: none; }
+.selection-rectangle { position: absolute; display: block; border: 2px solid #526fe3; background: #6581ed30; pointer-events: none; }
+.link-nav-actions { display: flex; justify-content: space-between; align-items: center; gap: 5px; margin: 7px 0 10px; }
+.link-nav-actions .button { min-height: 29px; padding: 0 8px; font-size: 9px; }
+.link-nav-actions > span { color: #929cab; font-size: 8px; text-align: center; }

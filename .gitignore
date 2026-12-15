@@ -28,6 +28,8 @@ Desktop.ini
 coverage/
 dist/
 build/
+mlops/runs/
+peso-roboflow/
 
 # Python
 __pycache__/

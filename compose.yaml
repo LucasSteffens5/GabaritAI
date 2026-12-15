@@ -1,0 +1,23 @@
+name: gabaritai-demo
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gabaritai:local
+    ports:
+      - "${GABARITAI_HTTP_PORT:-8002}:8000"
+    environment:
+      GABARITAI_DATA_DIR: /data
+      GABARITAI_WEIGHTS: /weights/weights.pt
+      GABARITAI_AUTOMATION_THRESHOLD: "${GABARITAI_AUTOMATION_THRESHOLD:-0.70}"
+      OMP_NUM_THREADS: "2"
+      TESSDATA_PREFIX: /usr/share/tesseract-ocr/5/tessdata
+    volumes:
+      - gabaritai_data:/data
+      - ./peso-roboflow:/weights:ro
+    restart: unless-stopped
+
+volumes:
+  gabaritai_data:
