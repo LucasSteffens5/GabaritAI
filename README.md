@@ -2,7 +2,7 @@
 
 Correção de provas de múltipla escolha a partir de uma fotografia, para uso local do professor.
 
-O GabaritAI foi desenvolvido com o auxílio de ferramentas de inteligência artificial (IA), usadas principalmente na implementação do frontend e do backend da aplicação.
+O GabaritAI foi desenvolvido com o auxílio de ferramentas de inteligência artificial (IA), usadas principalmente na implementação do frontend e do backend da aplicação. O projeto também aplicou conceitos de design orientado por especificações (*Spec-Driven Design*, SDD) sem recorrer a um kit específico.
 
 ## Abrir o aplicativo
 
