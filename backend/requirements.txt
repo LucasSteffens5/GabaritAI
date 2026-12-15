@@ -8,4 +8,4 @@ numpy==1.26.4
 opencv-python-headless==4.11.0.86
 pytesseract==0.3.13
 rfdetr==1.13.2
-pytest==8.4.1
+pytest==9.0.3
