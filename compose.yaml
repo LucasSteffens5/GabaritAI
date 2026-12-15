@@ -16,7 +16,7 @@ services:
       TESSDATA_PREFIX: /usr/share/tesseract-ocr/5/tessdata
     volumes:
       - gabaritai_data:/data
-      - ./peso-roboflow:/weights:ro
+      - ./weights-selected/weights.pt:/weights/weights.pt:ro
     restart: unless-stopped
 
 volumes:

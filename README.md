@@ -5,7 +5,7 @@ Correção de provas de múltipla escolha a partir de uma fotografia, para uso l
 ## Abrir o aplicativo
 
 1. Instale e inicie o Docker Desktop no modo Linux.
-2. Confirme que o arquivo `peso-roboflow/weights.pt` está nesta pasta.
+2. Confirme que o arquivo `weights-selected/weights.pt` está nesta pasta.
 3. No PowerShell, abra esta pasta e execute:
 
    ```powershell

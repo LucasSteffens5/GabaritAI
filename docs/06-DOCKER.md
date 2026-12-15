@@ -38,7 +38,7 @@ Para parar, `Ctrl+C`. Para remover os dados locais e o volume, execute `docker c
 
 - [x] Criar imagem multi-stage do frontend e backend.
 - [x] Fixar as versões principais de dependências.
-- [x] Montar `peso-roboflow` somente para leitura.
+- [x] Montar `weights-selected` somente para leitura.
 - [x] Persistir banco e arquivos em volume nomeado.
 - [x] Incluir Tesseract local sem dependência de API externa.
 - [x] Construir a imagem com Docker Desktop.

@@ -3,7 +3,7 @@
 ## Preparação
 
 - [x] Docker Desktop ativo e engine Linux acessível.
-- [x] `peso-roboflow/weights.pt` presente no diretório do projeto.
+- [x] `weights-selected/weights.pt` presente no diretório do projeto.
 - [x] Imagem construída com sucesso e frontend alcançável em `http://localhost:8002`.
 - [x] `/api/health` confirma que o leitor está disponível.
 - [x] Foto de demonstração é uma fotografia real de uma página da base v4.
